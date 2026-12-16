@@ -70,6 +70,19 @@ python3 -m venv .venv
 - 每个会话保留最近 256 个非零服务器消息编号以识别跨分片副本。相同文本独立新增会保留。输出过程中异常退出，最后一批可能重放。不跟踪旧行的原地编辑，不保证捕获编号倒退的插入、已删除记录或未同步到本机的消息。
 - 消息正文只在处理和显示时解码，进度保存于 `.local-reader/`，包含分片文件名、表名和编号等位置数据。扫描时在其中临时复制数据库和 WAL，正常退出自动清理临时副本。异常终止可能遗留副本，请保护该目录。每批按分片检查一致性，多个分片之间不存在统一事务。
 
+## 实时助手
+
+本机已安装的 `wx-cli` 成功取钥后，可使用[本地实时助手](docs/ASSISTANT.md)：
+
+```sh
+./wechat-assistant status
+./wechat-assistant snapshot --since 24h --limit 20 --format text
+./wechat-assistant follow --format text
+./wechat-assistant events --since 24h --format text
+```
+
+助手通过 `wx-cli` 的本机回环 HTTP/SSE 服务获取逐条消息，默认保存最近 7 天到 `~/Library/Application Support/wechat-assistant/`。它不发送消息，不启动影子微信，不提取密钥，也不修改微信数据。首次 `follow` 默认从当前时点开始；历史回补使用 `--backfill` 或 `snapshot --save`。
+
 ## 验证
 
 `./scripts/verify.sh` 检查依赖并用合成数据库运行回归测试，不需要登录微信。[代码复用与许可](third_party/README.md)。

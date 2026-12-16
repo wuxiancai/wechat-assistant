@@ -1,3 +1,3 @@
 # 项目交接
 
-2026-12-16 13:17:57（上海时间）已对 wxkey 影子 PBKDF 路径完成源码审查并加入可重复构建补丁：影子模式改用运行时 `xwechat_files`、聚合所有账号 DB、断点停住时刷新盐表，并缓存 PBKDF 候选等待 DB 文件落盘后回验。上游 Go/Python 测试通过。实测微信 4.2.1 的参数为 SHA512、16 字节 salt、32 字节密码，但 256000 轮与 2 轮调用的 salt 始终不匹配持久化 DB salt；即使缓存回验也 `matching_db_salt_calls=0`。因此真实密钥仍未取得，当前 PBKDF 路线不能视为兼容。原版微信运行中，影子进程和临时数据已清理。详见[验证记录第十二节](MAC-SOURCE-VALIDATION.md#12-微信-421-影子-pbkdf-源码修复与未解问题)。
+2026-12-16 13:55:00（上海时间）`wx-cli key extract` 已成功取得当前新账号的 raw key，真机实时读取可用。已在当前项目实现 `wechat-assistant`：基于本机 `wx-cli server` 的 timeline + SSE，完成消息规范化、60 秒回补、稳定去重、原子游标、7 天保留、断线重连和按账号隔离。真实服务验证了 10 分钟窗口 174 条事件落盘与清理；服务未运行时 `snapshot` 可自动启动。当前交付为 CLI，不含菜单栏 GUI、发送或模型调用。详见[实时助手](ASSISTANT.md)与[验证记录第十三节](MAC-SOURCE-VALIDATION.md#13-wx-cli-实时助手)。

@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+script=$0
+while [ -L "$script" ]; do
+  directory=$(CDPATH= cd -- "$(dirname -- "$script")" && pwd)
+  target=$(readlink "$script")
+  case "$target" in
+    /*) script=$target ;;
+    *) script=$directory/$target ;;
+  esac
+done
+root=$(CDPATH= cd -- "$(dirname -- "$script")" && pwd)
+export PYTHONPATH="$root"
+exec "$root/.venv/bin/python" -P -m scripts.wechat_assistant "$@"
