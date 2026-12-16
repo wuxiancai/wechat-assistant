@@ -26,6 +26,7 @@
 		C776D991C6F3428A6D1B2304 /* SetupCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 628912BA203E2A5EC2BAA7F4 /* SetupCoordinator.swift */; };
 		CA71DD7B17D0F0862A36A065 /* ConnectionStatusView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACADA33F2AF16AA7B161CE3E /* ConnectionStatusView.swift */; };
 		CB2851C911A8D736A5634B00 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = FC061D37A7BDB536E6465872 /* LICENSE */; };
+		CC700BE9480163EF11E44FC7 /* MessageFilterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3862995ADF77FA54AA25BC19 /* MessageFilterView.swift */; };
 		DDADAC696CCC80CAAA0ECD6C /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2B2E585243E6E7E90215C12 /* Models.swift */; };
 		E2BDC05DB8ECCC13790A4899 /* SetupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2948D9F768A5F6A15A3A09 /* SetupTests.swift */; };
 		E6364CF1DF8DAE2CA75B9D22 /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB432FE5E1DB8FB8AC53E445 /* APIClient.swift */; };
@@ -46,6 +47,7 @@
 /* Begin PBXFileReference section */
 		0B5D67F9BA2C11473CCDDCA2 /* MessageStreamView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageStreamView.swift; sourceTree = "<group>"; };
 		2276CB0312F2D52A4DF4D731 /* MessageInspectorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageInspectorView.swift; sourceTree = "<group>"; };
+		3862995ADF77FA54AA25BC19 /* MessageFilterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageFilterView.swift; sourceTree = "<group>"; };
 		5ED8BAA83397C0D8A39BD1B6 /* SSEClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SSEClient.swift; sourceTree = "<group>"; };
 		628912BA203E2A5EC2BAA7F4 /* SetupCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupCoordinator.swift; sourceTree = "<group>"; };
 		72FC207F45DF052AC7629D76 /* MessageStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageStoreTests.swift; sourceTree = "<group>"; };
@@ -102,6 +104,7 @@
 				ACADA33F2AF16AA7B161CE3E /* ConnectionStatusView.swift */,
 				EC4A46ADA8FF47D0041CE5C0 /* FilterBarView.swift */,
 				A4C2CF1B5A34047E26011230 /* MainWindowView.swift */,
+				3862995ADF77FA54AA25BC19 /* MessageFilterView.swift */,
 				2276CB0312F2D52A4DF4D731 /* MessageInspectorView.swift */,
 				0B5D67F9BA2C11473CCDDCA2 /* MessageStreamView.swift */,
 				C48EA40283C6A9A5150662F4 /* RootView.swift */,
@@ -307,6 +310,7 @@
 				B0F076D3A7C2C34C2651BA64 /* FilterBarView.swift in Sources */,
 				3146E5D22FA1121F9306DDF3 /* MainWindowView.swift in Sources */,
 				556109DF63C8542271B34315 /* MenuBarController.swift in Sources */,
+				CC700BE9480163EF11E44FC7 /* MessageFilterView.swift in Sources */,
 				9FBCBAEA8E57585B3D2FFB0C /* MessageInspectorView.swift in Sources */,
 				2B5BD7C445400008C8D833F3 /* MessageStore.swift in Sources */,
 				1EECB8E52F808C3B424DC96D /* MessageStreamView.swift in Sources */,

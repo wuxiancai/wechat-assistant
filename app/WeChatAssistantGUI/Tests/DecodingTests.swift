@@ -82,6 +82,33 @@ final class DecodingTests: XCTestCase {
         XCTAssertTrue(filter.apply(to: [privateMessage, groupMessage]).isEmpty)
     }
 
+    func testMessageKeywordFilterSupportsAnyAndAll() {
+        var keywordFilter = MessageKeywordFilter(
+            mode: .any,
+            conditions: ["出售/销售", "DDR5", "价格:2", "深圳"]
+        )
+        XCTAssertEqual(keywordFilter.activeCount, 4)
+        XCTAssertTrue(keywordFilter.matches("深圳现货 DDR5，欢迎销售"))
+        XCTAssertTrue(keywordFilter.matches("出售 DDR5 64G"))
+        XCTAssertFalse(keywordFilter.matches("北京 DDR4 求购"))
+
+        keywordFilter.mode = .all
+        XCTAssertTrue(keywordFilter.matches("出售 DDR5 价格:2 深圳现货"))
+        XCTAssertFalse(keywordFilter.matches("出售 DDR5 深圳现货"))
+    }
+
+    func testMessageFilterAppliesKeywordGroups() {
+        let matching = makeMessage(snippet: "深圳出售 DDR5 64G，价格:2XXXX")
+        let missing = makeMessage(snippet: "北京求购 DDR4")
+        let filter = MessageFilter(
+            keywordFilter: MessageKeywordFilter(
+                mode: .all,
+                conditions: ["出售/销售", "DDR5", "价格:2", "深圳"]
+            )
+        )
+        XCTAssertEqual(filter.apply(to: [matching, missing]), [matching])
+    }
+
     func testMessagePresentationSortsNewerTimeAndSequenceFirst() {
         let newest = makeMessage(snippet: "newest", time: 12, sequence: 1)
         let sameTimeEarlier = makeMessage(snippet: "earlier", time: 11, sequence: 9)

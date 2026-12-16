@@ -382,11 +382,58 @@ struct SearchCriteria: Equatable, Sendable {
     }
 }
 
+enum KeywordMatchMode: String, CaseIterable, Identifiable, Sendable {
+    case any
+    case all
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .any: "任一条件 OR"
+        case .all: "全部条件 AND"
+        }
+    }
+}
+
+struct MessageKeywordFilter: Equatable, Sendable {
+    var mode: KeywordMatchMode = .any
+    var conditions: [String] = Array(repeating: "", count: 4)
+
+    var activeCount: Int {
+        conditions.filter {
+            !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }.count
+    }
+
+    func matches(_ text: String) -> Bool {
+        let groups = conditions.compactMap { condition -> [String]? in
+            let terms = condition
+                .components(separatedBy: CharacterSet(charactersIn: "/|,，;；\n"))
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+            return terms.isEmpty ? nil : terms
+        }
+        guard !groups.isEmpty else { return true }
+
+        let matches = groups.map { terms in
+            terms.contains { text.localizedCaseInsensitiveContains($0) }
+        }
+        switch mode {
+        case .any:
+            return matches.contains(true)
+        case .all:
+            return matches.allSatisfy { $0 }
+        }
+    }
+}
+
 struct MessageFilter: Equatable, Sendable {
     var scope: ChatScope = .all
     var type: MessageTypeFilter = .all
     var talker: String?
     var localQuery: String = ""
+    var keywordFilter = MessageKeywordFilter()
 
     func apply(to messages: [TimelineMessage]) -> [TimelineMessage] {
         let needle = localQuery.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -407,12 +454,15 @@ struct MessageFilter: Equatable, Sendable {
             guard type.matches(message) else {
                 return false
             }
+            let haystack = [
+                message.snippet,
+                message.senderDisplayName,
+                message.talkerDisplayName,
+            ].joined(separator: " ")
+            guard keywordFilter.matches(haystack) else {
+                return false
+            }
             if !needle.isEmpty {
-                let haystack = [
-                    message.snippet,
-                    message.senderDisplayName,
-                    message.talkerDisplayName,
-                ].joined(separator: " ")
                 if !haystack.localizedCaseInsensitiveContains(needle) {
                     return false
                 }

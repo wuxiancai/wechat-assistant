@@ -99,6 +99,10 @@ final class AppViewModel: ObservableObject {
         return count
     }
 
+    var activeMessageKeywordCount: Int {
+        filter.keywordFilter.activeCount
+    }
+
     var displayedMessages: [TimelineMessage] {
         var displayFilter = filter
         if isRemoteSearchActive {

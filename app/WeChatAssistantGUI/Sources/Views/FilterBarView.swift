@@ -2,6 +2,7 @@ import SwiftUI
 
 struct FilterBarView: View {
     @ObservedObject var model: AppViewModel
+    @State private var showingMessageFilter = false
     @State private var showingSearchCriteria = false
 
     var body: some View {
@@ -43,6 +44,26 @@ struct FilterBarView: View {
                 }
                 .menuStyle(.borderlessButton)
                 .frame(width: 135)
+
+                Button {
+                    showingMessageFilter.toggle()
+                } label: {
+                    Label(
+                        model.activeMessageKeywordCount == 0
+                            ? "消息筛选"
+                            : "消息筛选 \(model.activeMessageKeywordCount)",
+                        systemImage: "text.magnifyingglass"
+                    )
+                }
+                .buttonStyle(.bordered)
+                .help("按多个关键词筛选消息，可切换 AND 或 OR")
+                .popover(isPresented: $showingMessageFilter, arrowEdge: .top) {
+                    MessageFilterView(
+                        filter: $model.filter.keywordFilter
+                    ) {
+                        model.filter.keywordFilter = MessageKeywordFilter()
+                    }
+                }
 
                 Spacer()
 
