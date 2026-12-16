@@ -7,3 +7,10 @@
 - 子进程测试曾把缓冲读取与 communicate 混用，丢掉已预读的输出，导致 20 条群聊只计到 17 条。test_follow_process_and_restart 改成无缓冲管道，在读取进度已落盘后停止监听，再统计全部输出。
 
 以上测试统一由 `./scripts/verify.sh` 执行。
+
+2026-12-16 11:40:02（上海时间）
+
+- Security.framework 的 `errSecItemNotFound` 不是空记录。若把 OSStatus 项不存在和成功后回读的空数据都映射为 `None`，`SecKeychainFindGenericPassword` 未返回数据时会误构造空 JSON。`MacOSKeychain.load` 现在先单独处理 item-not-found；真实 Keychain 创建、更新、回读、删除由 `test_native_keychain_missing_create_update_delete` 覆盖。
+- Keychain 升级不应先删旧项再新增。新项写入失败会丢失仍可用的旧密钥；本项目改用 `SecKeychainItemModifyContent` 原位更新，失败时保留旧记录，再由 KeyStore 回读确认内容一致。
+
+以上测试统一由 `./scripts/verify.sh` 执行。

@@ -120,3 +120,33 @@
 2026-12-16 11:24:58（上海时间）通过 Computer Use 复核，微信设置页显示账号及退出登录选项，保留聊天记录处于开启状态。微信主窗口在 Computer Use 返回的画面中为空白，菜单和窗口可用，无法从辅助功能树取得聊天正文。没有更改设置或发送消息。[Dukou 的项目说明](https://github.com/qzz0518/Dukou)也提到部分情况下只暴露窗口和菜单，不能据此断定本机空白的原因。未安装该项目。
 
 新增[本地图片识别入口](../scripts/recognize_image.swift)。使用 Apple Vision 离线处理本机指定的图片，默认仅输出计数。测试图片中的中文及英文数字内容均成功识别。共 18 项回归测试通过。尚未取得真实会话图片，无法验证实际正文、发送者或完整性。该入口不能替代自动增量读取。
+
+## 10. Keychain 密钥库与 raw-key 读取
+
+2026-12-16 11:39:25（上海时间）按用户要求补充独立密钥初始化与 macOS Keychain 管理。[操作与边界](KEY-MANAGEMENT.md) · [第三方版本](../third_party/README.md)。
+
+**实现范围。** 新增 `scripts/key_manager.py`、固定提交构建脚本和 Keychain raw-key 读取。支持：
+
+- 本项目独立 Keychain 记录，按账号目录定位，按数据库 salt 保存 post-KDF 32 字节密钥；
+- SQLCipher 4 首页 HMAC 验证，错误、过期和 salt 不匹配的密钥不写入；
+- `wxkit` TSV 的 raw 与 passphrase 两种模式；
+- `wx-cli` JSON 配置和显式 `--key-import wx-cli` Keychain 导入；
+- `--key-init` 调用固定版本 `wxkey bootstrap --root`；
+- `--key-status` 与 `--key-forget`。
+
+**固定工具。** `wxkey` 使用 `606afbb985d511befedd0f696b18e1215cf9116f`，`scripts/build_wxkey.sh` 已在本机成功构建到 `.local-reader/bin/wxkey`。只读 `wxkey doctor` 输出如下摘要：本机微信 4.2.1（270645）正在运行，账号库包含 20 个数据库和 20 个 unique salt；微信为官方 Hardened Runtime；未发现 `~/.config/wxcli/config.json`；SIP 当前处于关闭状态。该输出只证明工具能识别库，不证明取钥成功。SIP 不应为了本项目关闭或继续关闭，恢复系统保护也不属于本项目自动操作。
+
+**已执行验证。**
+
+| 项目 | 结果 |
+| --- | --- |
+| 合成 SQLCipher raw key | 通过 SQLCipher 4 首页 HMAC；使用 `x'<key><salt>'` 打开数据库 |
+| 合成 WAL | 已提交的新消息可读取，未提交记录不可见；主库与 WAL 使用私有快照 |
+| TSV / JSON / wx-cli Keychain 导入 | 正确密钥通过；错误密钥和错误 `db_root` 不保存 |
+| macOS Keychain | 使用独立测试服务和随机非微信字节完成创建、更新、回读、删除 |
+| 跨进程 CLI | 合成加密库导入本项目 Keychain，新 CLI 进程自动取 key 读取 21 条，最后删除测试记录 |
+| 本机覆盖诊断 | 两套库当前均为 `shards=1, covered=0, missing=1`，未发现已有本项目密钥 |
+
+固定入口 `./scripts/verify.sh` 共 26 项测试通过，`pip check` 无依赖冲突。
+
+**未执行。** 没有运行 `wxkey bootstrap`，没有退出或重开微信，没有请求管理员密码，没有把 wxkey 凭据写入 Keychain，没有取得真实微信数据库密钥或消息。因此真实 4.2.1 取钥覆盖、真实消息正文、免打扰群、休眠恢复和端到端延迟仍为 `NOT_ASSESSED`。这些需要用户明确运行高影响初始化后再验收。

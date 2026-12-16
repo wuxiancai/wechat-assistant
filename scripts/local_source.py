@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 
 import sqlcipher3
 
+from scripts.key_manager import SALT_SIZE, raw_key_spec, read_salt
 from scripts.read_bodies import MAX_TEXT, decode_body
 
 # wxkit/src/domain/message.rs visit_shards
@@ -66,9 +67,19 @@ def clone(source, target):
 
 
 @contextmanager
-def open_shard(path, password, work):
-    if password is None and not plain_header(path):
-        raise ValueError("消息库没有明文 SQLite 文件头。需要匹配的授权 SQLCipher 口令或可读归档。")
+def open_shard(path, password, work, keyring=None):
+    plain = plain_header(path)
+    if password is None and not plain and not keyring:
+        raise ValueError("消息库没有明文 SQLite 文件头。需要匹配的授权 SQLCipher 密钥或可读归档。")
+    salt_hex = read_salt(path)[:SALT_SIZE].hex() if not plain else None
+    key = None
+    if password is not None:
+        key = password
+    elif salt_hex:
+        enc_key = keyring.get(salt_hex) if keyring else None
+        if not enc_key:
+            raise ValueError("当前消息分片没有匹配的 Keychain 密钥，请刷新或重新导入。")
+        key = raw_key_spec(enc_key, salt_hex)
     stamp = signature(path)
     if stamp[2] and stamp[2][-1]:
         raise ValueError("发现非空回滚日志，无法确认一致性。请在来源稳定后重试。")
@@ -86,8 +97,8 @@ def open_shard(path, password, work):
             raise ChangedDuringCopy
         # 仅在私有副本中重建共享内存。让 SQLite 读取 WAL 的已提交事务。
         with closing(sqlcipher3.connect(copy.as_uri() + "?mode=ro", uri=True)) as db:
-            if password is not None:
-                db.set_key(password)
+            if key is not None:
+                db.set_key(key)
             db.execute("PRAGMA query_only=ON")
             db.execute("PRAGMA trusted_schema=OFF")
             db.execute("PRAGMA temp_store=MEMORY")

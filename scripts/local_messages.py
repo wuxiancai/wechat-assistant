@@ -15,6 +15,8 @@ import time
 
 import sqlcipher3
 
+from scripts.key_manager import (KeyStore, KeyStoreError, account_root, import_json, import_tsv,
+                                 import_wxcli_keychain, initialize_with_wxkey, key_status)
 from scripts.local_source import (ChangedDuringCopy, conversations, event, open_shard,
                                   plain_header, records, shards, signature)
 
@@ -23,7 +25,8 @@ ROOT = Path.home() / "Library/Containers/com.tencent.xinWeChat/Data/Documents/xw
 RECENT = 256
 
 
-def scan(source, work, password=None, account=None, *, previous=None, recent=0, limit=100):
+def scan(source, work, password=None, account=None, *, previous=None, recent=0, limit=100,
+         keyring=None):
     """移植 wxkit 的 baseline / changes，按表内编号续读，跨表合并表头。"""
     baseline = not recent and previous is None
     paths = shards(source)
@@ -36,7 +39,7 @@ def scan(source, work, password=None, account=None, *, previous=None, recent=0, 
     batch = []
     with ExitStack() as stack:
         for path in paths:
-            db = stack.enter_context(open_shard(path, password, work))
+            db = stack.enter_context(open_shard(path, password, work, keyring))
             found.add((path.name, None))
             for table, chat, peers in conversations(db):
                 key = path.name + "/" + table
@@ -99,8 +102,8 @@ def checkpoint(path, state):
     os.replace(temp, path)
 
 
-def deliver(source, work, path, password, account, state, output):
-    batch, updated, more = scan(source, work, password, account, previous=state)
+def deliver(source, work, path, password, account, state, output, keyring=None):
+    batch, updated, more = scan(source, work, password, account, previous=state, keyring=keyring)
     for item in batch:
         output(item)
     if updated != state:
@@ -108,7 +111,7 @@ def deliver(source, work, path, password, account, state, output):
     return updated, more
 
 
-def follow(source, work, password, account, output, reset, interval):
+def follow(source, work, password, account, output, reset, interval, keyring=None):
     identity = sha256(json.dumps([str(source), account]).encode()).hexdigest()
     cursor = work / (identity + ".json")
     with cursor.with_suffix(".lock").open("a") as lock:
@@ -130,13 +133,15 @@ def follow(source, work, password, account, output, reset, interval):
                 current = {p: signature(p) for p in shards(source)}
                 if current != last:
                     initial = state is None
-                    state, more = deliver(source, work, cursor, password, account, state, output)
+                    state, more = deliver(source, work, cursor, password, account, state, output,
+                                          keyring)
                     if last is None:
                         print("已建立当前基线，等候新消息。" if initial else "已从保存位置续读。",
                               file=sys.stderr, flush=True)
                     last = current
                     while more:
-                        state, more = deliver(source, work, cursor, password, account, state, output)
+                        state, more = deliver(source, work, cursor, password, account, state, output,
+                                              keyring)
             except ChangedDuringCopy:
                 last = None
                 print("源文件正在变动，稍后重试。", file=sys.stderr, flush=True)
@@ -176,13 +181,19 @@ def main():
     mode.add_argument("--recent", type=int, help="读取最近 N 条，不改变续读位置，默认 20")
     parser.add_argument("--reset", action="store_true", help="与 --follow 使用，放弃旧进度，从现在开始")
     parser.add_argument("--encrypted", action="store_true", help="交互输入数据库口令")
+    parser.add_argument("--key-init", action="store_true", help="运行 wxkey 初始化并保存到 Keychain")
+    parser.add_argument("--key-import", metavar="FILE|wx-cli",
+                        help="导入 wxkit TSV、wx-cli JSON 或 wx-cli Keychain 密钥")
+    parser.add_argument("--key-status", action="store_true", help="检查 Keychain 对消息分片的覆盖")
+    parser.add_argument("--key-forget", action="store_true", help="删除当前账号的 Keychain 密钥")
     parser.add_argument("--show-text", action="store_true", help="本机交互终端显示会话、发送者及正文")
     parser.add_argument("--self-id", help="当前账号 ID，用于判断收发方向")
     args = parser.parse_args()
     if args.show_text and not sys.stdout.isatty():
         parser.error("正文只能显示在本机交互终端")
     if args.image is not None:
-        if args.recent is not None or args.follow or args.reset or args.encrypted or args.self_id:
+        if (args.recent is not None or args.follow or args.reset or args.encrypted or args.self_id
+                or args.key_init or args.key_import or args.key_status or args.key_forget):
             parser.error("图片来源仅支持 --show-text，不支持数据库选项")
         return read_image(args.image, args.show_text)
     if args.list:
@@ -206,13 +217,56 @@ def main():
     else:
         path = args.source
     path = path.resolve(strict=True)
+    root = account_root(path)
+    key_actions = sum(bool(value) for value in
+                      (args.key_init, args.key_import, args.key_status, args.key_forget))
+    if key_actions > 1:
+        parser.error("一次只能执行一个密钥库操作")
+    if key_actions:
+        if args.encrypted or args.reset:
+            parser.error("密钥库操作不能与 --encrypted 或 --reset 同时使用")
+        try:
+            store = KeyStore()
+            if args.key_init:
+                record, imported = initialize_with_wxkey(root)
+                print(json.dumps({"status": "initialized", "keys": len(record.keys),
+                                  "imported": imported}, ensure_ascii=False))
+            elif args.key_import:
+                if args.key_import == "wx-cli":
+                    record, imported = import_wxcli_keychain(store, root)
+                else:
+                    imported_path = Path(args.key_import).resolve(strict=True)
+                    data = imported_path.read_bytes()
+                    if imported_path.suffix.lower() == ".json":
+                        record, imported = import_json(store, root, data)
+                    else:
+                        record, imported = import_tsv(store, root, data)
+                print(json.dumps({"status": "imported", "keys": len(record.keys),
+                                  "imported": imported}, ensure_ascii=False))
+            elif args.key_status:
+                print(json.dumps(key_status(store, root), ensure_ascii=False))
+            else:
+                store.delete(root)
+                print(json.dumps({"status": "deleted"}, ensure_ascii=False))
+            return
+        except (KeyStoreError, OSError, subprocess.SubprocessError) as error:
+            parser.exit(1, str(error) + "\n")
     password = None
+    keyring = None
     if args.encrypted:
         if not sys.stdin.isatty():
             parser.error("请在交互终端输入数据库口令")
         password = getpass("已授权的数据库口令（非微信登录密码）：")
         if not password:
             parser.error("口令不能为空")
+    elif any(not plain_header(item) for item in shards(path)):
+        try:
+            record = KeyStore().load(root)
+        except (KeyStoreError, OSError) as error:
+            parser.exit(1, str(error) + "\n")
+        if record is None:
+            parser.exit(1, "未找到当前账号的 Keychain 密钥。请先运行 --key-init 或 --key-import。\n")
+        keyring = record.keys
 
     def output(item):
         if not args.show_text:
@@ -221,9 +275,10 @@ def main():
 
     WORK.mkdir(mode=0o700, exist_ok=True)
     if args.follow:
-        follow(path, WORK, password, args.self_id, output, args.reset, 1)
+        follow(path, WORK, password, args.self_id, output, args.reset, 1, keyring)
     else:
-        batch, _, _ = scan(path, WORK, password, args.self_id, recent=args.recent or 20)
+        batch, _, _ = scan(path, WORK, password, args.self_id, recent=args.recent or 20,
+                           keyring=keyring)
         for item in batch:
             output(item)
         print(f"读取 {len(batch)} 条。", file=sys.stderr)
