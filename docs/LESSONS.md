@@ -1,0 +1,9 @@
+# 本地读取经验
+
+2026-12-16 11:14:21（上海时间）
+
+- 本机 cp 拒绝同时指定 -c 和 -X。使用 -c 并在 macOS 上执行实际入口测试 test_native_copy_and_reader，避免只测内部解析函数。
+- 回补旧消息时，编号 2 的时间可以早于编号 1。最近一条按编号选会误返回 2。按时间查询展示顺序，按本地编号推进增量；test_recent_orders_by_time 和 test_backdated_batch_and_anchor 分别覆盖两个用途。
+- 子进程测试曾把缓冲读取与 communicate 混用，丢掉已预读的输出，导致 20 条群聊只计到 17 条。test_follow_process_and_restart 改成无缓冲管道，在读取进度已落盘后停止监听，再统计全部输出。
+
+以上测试统一由 `./scripts/verify.sh` 执行。

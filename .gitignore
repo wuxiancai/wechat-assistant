@@ -9,3 +9,5 @@ __pycache__/
 .venv/
 *.key
 *.db3
+
+.local-reader/
