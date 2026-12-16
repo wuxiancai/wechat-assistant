@@ -1,0 +1,572 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0ED24B099B0337ADDC41696A /* DecodingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A0BD6A2FA856B236A8F01A9 /* DecodingTests.swift */; };
+		1A7C13D82866F06A8AC894CF /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = C57FE57AF93C5AFD6F72005D /* README.md */; };
+		1EECB8E52F808C3B424DC96D /* MessageStreamView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B5D67F9BA2C11473CCDDCA2 /* MessageStreamView.swift */; };
+		26CC3B12D842F73E7877237C /* WeChatAssistantGUIApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84D88B5EFB7E45A098663F5C /* WeChatAssistantGUIApp.swift */; };
+		2B5BD7C445400008C8D833F3 /* MessageStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4B15ED588269994063832FF /* MessageStore.swift */; };
+		2FACC0EA48A5E284300FB947 /* SSEClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5ED8BAA83397C0D8A39BD1B6 /* SSEClient.swift */; };
+		3146E5D22FA1121F9306DDF3 /* MainWindowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4C2CF1B5A34047E26011230 /* MainWindowView.swift */; };
+		3B7BA5D9EA6AE0EF168B7796 /* SSEParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0FD75D1BF2F37290D5C646 /* SSEParserTests.swift */; };
+		41DBE8CD74A48FB30AAD42F5 /* SetupWizardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF6CB307ADF2A96FD71E5C65 /* SetupWizardView.swift */; };
+		44C80A6A59F777768C4153ED /* wx-cli in Resources */ = {isa = PBXBuildFile; fileRef = FBB53DB08A976E0385B29122 /* wx-cli */; };
+		53F12C625C520FD8EEB94ED5 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C48EA40283C6A9A5150662F4 /* RootView.swift */; };
+		556109DF63C8542271B34315 /* MenuBarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BA9A199EEC084705BF872B9 /* MenuBarController.swift */; };
+		773B700F230C7DC3A53D8383 /* BackendManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E33E031A2F2EA24728BB5192 /* BackendManager.swift */; };
+		8736D23B25941223AA1FC1DE /* MessageStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72FC207F45DF052AC7629D76 /* MessageStoreTests.swift */; };
+		9FBCBAEA8E57585B3D2FFB0C /* MessageInspectorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2276CB0312F2D52A4DF4D731 /* MessageInspectorView.swift */; };
+		B0F076D3A7C2C34C2651BA64 /* FilterBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC4A46ADA8FF47D0041CE5C0 /* FilterBarView.swift */; };
+		C776D991C6F3428A6D1B2304 /* SetupCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 628912BA203E2A5EC2BAA7F4 /* SetupCoordinator.swift */; };
+		CA71DD7B17D0F0862A36A065 /* ConnectionStatusView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACADA33F2AF16AA7B161CE3E /* ConnectionStatusView.swift */; };
+		CB2851C911A8D736A5634B00 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = FC061D37A7BDB536E6465872 /* LICENSE */; };
+		DDADAC696CCC80CAAA0ECD6C /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2B2E585243E6E7E90215C12 /* Models.swift */; };
+		E2BDC05DB8ECCC13790A4899 /* SetupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2948D9F768A5F6A15A3A09 /* SetupTests.swift */; };
+		E6364CF1DF8DAE2CA75B9D22 /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB432FE5E1DB8FB8AC53E445 /* APIClient.swift */; };
+		EBDC892DFE959052CF9166C4 /* AppViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0F989D5712171F76B70375E /* AppViewModel.swift */; };
+		F485FF8D0CCDBF1C77F59F7D /* version.json in Resources */ = {isa = PBXBuildFile; fileRef = 8942101E2718873C3435FC89 /* version.json */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		7F470D7BF099717FF5E974F4 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = D65CD1D927BF25D263F82167 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A0200E2C285B3E33CEFC67E5;
+			remoteInfo = wechat_assistant;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		0B5D67F9BA2C11473CCDDCA2 /* MessageStreamView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageStreamView.swift; sourceTree = "<group>"; };
+		2276CB0312F2D52A4DF4D731 /* MessageInspectorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageInspectorView.swift; sourceTree = "<group>"; };
+		5ED8BAA83397C0D8A39BD1B6 /* SSEClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SSEClient.swift; sourceTree = "<group>"; };
+		628912BA203E2A5EC2BAA7F4 /* SetupCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupCoordinator.swift; sourceTree = "<group>"; };
+		72FC207F45DF052AC7629D76 /* MessageStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageStoreTests.swift; sourceTree = "<group>"; };
+		7BA9A199EEC084705BF872B9 /* MenuBarController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarController.swift; sourceTree = "<group>"; };
+		84D88B5EFB7E45A098663F5C /* WeChatAssistantGUIApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeChatAssistantGUIApp.swift; sourceTree = "<group>"; };
+		8942101E2718873C3435FC89 /* version.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = version.json; sourceTree = "<group>"; };
+		958F6FCC5391483E0F6DCCE2 /* wechat_assistantTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = wechat_assistantTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		9A05D02EE9C585CD687A453E /* wechat_assistant.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = wechat_assistant.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		9A0BD6A2FA856B236A8F01A9 /* DecodingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DecodingTests.swift; sourceTree = "<group>"; };
+		A4C2CF1B5A34047E26011230 /* MainWindowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainWindowView.swift; sourceTree = "<group>"; };
+		AB0FD75D1BF2F37290D5C646 /* SSEParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SSEParserTests.swift; sourceTree = "<group>"; };
+		ACADA33F2AF16AA7B161CE3E /* ConnectionStatusView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionStatusView.swift; sourceTree = "<group>"; };
+		BD2948D9F768A5F6A15A3A09 /* SetupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupTests.swift; sourceTree = "<group>"; };
+		C48EA40283C6A9A5150662F4 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		C57FE57AF93C5AFD6F72005D /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
+		D0F989D5712171F76B70375E /* AppViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppViewModel.swift; sourceTree = "<group>"; };
+		E2B2E585243E6E7E90215C12 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		E33E031A2F2EA24728BB5192 /* BackendManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackendManager.swift; sourceTree = "<group>"; };
+		EB432FE5E1DB8FB8AC53E445 /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
+		EC4A46ADA8FF47D0041CE5C0 /* FilterBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterBarView.swift; sourceTree = "<group>"; };
+		F4B15ED588269994063832FF /* MessageStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageStore.swift; sourceTree = "<group>"; };
+		FBB53DB08A976E0385B29122 /* wx-cli */ = {isa = PBXFileReference; path = "wx-cli"; sourceTree = "<group>"; };
+		FC061D37A7BDB536E6465872 /* LICENSE */ = {isa = PBXFileReference; path = LICENSE; sourceTree = "<group>"; };
+		FF6CB307ADF2A96FD71E5C65 /* SetupWizardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupWizardView.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		13FEA251325ED18FCADF93AD /* App */ = {
+			isa = PBXGroup;
+			children = (
+				D0F989D5712171F76B70375E /* AppViewModel.swift */,
+				7BA9A199EEC084705BF872B9 /* MenuBarController.swift */,
+				84D88B5EFB7E45A098663F5C /* WeChatAssistantGUIApp.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		172ED8A6740D9E9AF6D4EAAB /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				C57FE57AF93C5AFD6F72005D /* README.md */,
+				13FEA251325ED18FCADF93AD /* App */,
+				54BA3B1BAB69239E4A14E64F /* Models */,
+				BA071423DF1F0EC9BCF51283 /* Networking */,
+				7B97797E7A78DD8872D3843B /* Setup */,
+				CAB8A8B03A615E52D2779B79 /* Store */,
+				2301AEBD1D7E187D123D2868 /* Views */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		2301AEBD1D7E187D123D2868 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				ACADA33F2AF16AA7B161CE3E /* ConnectionStatusView.swift */,
+				EC4A46ADA8FF47D0041CE5C0 /* FilterBarView.swift */,
+				A4C2CF1B5A34047E26011230 /* MainWindowView.swift */,
+				2276CB0312F2D52A4DF4D731 /* MessageInspectorView.swift */,
+				0B5D67F9BA2C11473CCDDCA2 /* MessageStreamView.swift */,
+				C48EA40283C6A9A5150662F4 /* RootView.swift */,
+				FF6CB307ADF2A96FD71E5C65 /* SetupWizardView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		534775493B1B1E00AA438FD1 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				A541A471579833AA50831C52 /* Backend */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		54BA3B1BAB69239E4A14E64F /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				E2B2E585243E6E7E90215C12 /* Models.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		7B97797E7A78DD8872D3843B /* Setup */ = {
+			isa = PBXGroup;
+			children = (
+				E33E031A2F2EA24728BB5192 /* BackendManager.swift */,
+				628912BA203E2A5EC2BAA7F4 /* SetupCoordinator.swift */,
+			);
+			path = Setup;
+			sourceTree = "<group>";
+		};
+		7F5C531F8690BB640591726E /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				9A05D02EE9C585CD687A453E /* wechat_assistant.app */,
+				958F6FCC5391483E0F6DCCE2 /* wechat_assistantTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		8A233C64BBBFEDAC49D43C3C = {
+			isa = PBXGroup;
+			children = (
+				534775493B1B1E00AA438FD1 /* Resources */,
+				172ED8A6740D9E9AF6D4EAAB /* Sources */,
+				C884369305FAE2B10BDF90AF /* Tests */,
+				7F5C531F8690BB640591726E /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A541A471579833AA50831C52 /* Backend */ = {
+			isa = PBXGroup;
+			children = (
+				FC061D37A7BDB536E6465872 /* LICENSE */,
+				8942101E2718873C3435FC89 /* version.json */,
+				FBB53DB08A976E0385B29122 /* wx-cli */,
+			);
+			path = Backend;
+			sourceTree = "<group>";
+		};
+		BA071423DF1F0EC9BCF51283 /* Networking */ = {
+			isa = PBXGroup;
+			children = (
+				EB432FE5E1DB8FB8AC53E445 /* APIClient.swift */,
+				5ED8BAA83397C0D8A39BD1B6 /* SSEClient.swift */,
+			);
+			path = Networking;
+			sourceTree = "<group>";
+		};
+		C884369305FAE2B10BDF90AF /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				9A0BD6A2FA856B236A8F01A9 /* DecodingTests.swift */,
+				72FC207F45DF052AC7629D76 /* MessageStoreTests.swift */,
+				BD2948D9F768A5F6A15A3A09 /* SetupTests.swift */,
+				AB0FD75D1BF2F37290D5C646 /* SSEParserTests.swift */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		CAB8A8B03A615E52D2779B79 /* Store */ = {
+			isa = PBXGroup;
+			children = (
+				F4B15ED588269994063832FF /* MessageStore.swift */,
+			);
+			path = Store;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		69A4997F250C6F3370E74A93 /* wechat_assistantTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 56CA49FBEDF43452DEE972B7 /* Build configuration list for PBXNativeTarget "wechat_assistantTests" */;
+			buildPhases = (
+				663B2F9B7D9B9BDE65081817 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				6B728E1F5A28175407CB17E2 /* PBXTargetDependency */,
+			);
+			name = wechat_assistantTests;
+			packageProductDependencies = (
+			);
+			productName = wechat_assistantTests;
+			productReference = 958F6FCC5391483E0F6DCCE2 /* wechat_assistantTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		A0200E2C285B3E33CEFC67E5 /* wechat_assistant */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0E7153468F1948E6B2E5A632 /* Build configuration list for PBXNativeTarget "wechat_assistant" */;
+			buildPhases = (
+				FE9EFEDB5B6358D3B0A08D75 /* Sources */,
+				706F53022A9E9F5EE1F04C20 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = wechat_assistant;
+			packageProductDependencies = (
+			);
+			productName = wechat_assistant;
+			productReference = 9A05D02EE9C585CD687A453E /* wechat_assistant.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		D65CD1D927BF25D263F82167 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					69A4997F250C6F3370E74A93 = {
+						DevelopmentTeam = 2Z82883K2G;
+						ProvisioningStyle = Automatic;
+					};
+					A0200E2C285B3E33CEFC67E5 = {
+						DevelopmentTeam = 2Z82883K2G;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 51FCABE802DA01C4CD5DE4B0 /* Build configuration list for PBXProject "WeChatAssistantGUI" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 8A233C64BBBFEDAC49D43C3C;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 7F5C531F8690BB640591726E /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A0200E2C285B3E33CEFC67E5 /* wechat_assistant */,
+				69A4997F250C6F3370E74A93 /* wechat_assistantTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		706F53022A9E9F5EE1F04C20 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CB2851C911A8D736A5634B00 /* LICENSE in Resources */,
+				1A7C13D82866F06A8AC894CF /* README.md in Resources */,
+				F485FF8D0CCDBF1C77F59F7D /* version.json in Resources */,
+				44C80A6A59F777768C4153ED /* wx-cli in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		663B2F9B7D9B9BDE65081817 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0ED24B099B0337ADDC41696A /* DecodingTests.swift in Sources */,
+				8736D23B25941223AA1FC1DE /* MessageStoreTests.swift in Sources */,
+				3B7BA5D9EA6AE0EF168B7796 /* SSEParserTests.swift in Sources */,
+				E2BDC05DB8ECCC13790A4899 /* SetupTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		FE9EFEDB5B6358D3B0A08D75 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E6364CF1DF8DAE2CA75B9D22 /* APIClient.swift in Sources */,
+				EBDC892DFE959052CF9166C4 /* AppViewModel.swift in Sources */,
+				773B700F230C7DC3A53D8383 /* BackendManager.swift in Sources */,
+				CA71DD7B17D0F0862A36A065 /* ConnectionStatusView.swift in Sources */,
+				B0F076D3A7C2C34C2651BA64 /* FilterBarView.swift in Sources */,
+				3146E5D22FA1121F9306DDF3 /* MainWindowView.swift in Sources */,
+				556109DF63C8542271B34315 /* MenuBarController.swift in Sources */,
+				9FBCBAEA8E57585B3D2FFB0C /* MessageInspectorView.swift in Sources */,
+				2B5BD7C445400008C8D833F3 /* MessageStore.swift in Sources */,
+				1EECB8E52F808C3B424DC96D /* MessageStreamView.swift in Sources */,
+				DDADAC696CCC80CAAA0ECD6C /* Models.swift in Sources */,
+				53F12C625C520FD8EEB94ED5 /* RootView.swift in Sources */,
+				2FACC0EA48A5E284300FB947 /* SSEClient.swift in Sources */,
+				C776D991C6F3428A6D1B2304 /* SetupCoordinator.swift in Sources */,
+				41DBE8CD74A48FB30AAD42F5 /* SetupWizardView.swift in Sources */,
+				26CC3B12D842F73E7877237C /* WeChatAssistantGUIApp.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		6B728E1F5A28175407CB17E2 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A0200E2C285B3E33CEFC67E5 /* wechat_assistant */;
+			targetProxy = 7F470D7BF099717FF5E974F4 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		1C43CC2173119AB412292F7D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = 2Z82883K2G;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		335046FB3EF24FAF5DC26081 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "com.wuxiancai.wechat-assistant.tests";
+				SDKROOT = macosx;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/wechat_assistant.app/Contents/MacOS/wechat_assistant";
+			};
+			name = Release;
+		};
+		38B84BF1C409476DC46CD602 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "微信助手";
+				INFOPLIST_KEY_LSUIElement = YES;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.wuxiancai.wechat-assistant";
+				PRODUCT_MODULE_NAME = WeChatAssistantGUI;
+				PRODUCT_NAME = wechat_assistant;
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+		689AE19C458862FD01A823BF /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_APP_SANDBOX = NO;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "微信助手";
+				INFOPLIST_KEY_LSUIElement = YES;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Copyright © 2026";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "com.wuxiancai.wechat-assistant";
+				PRODUCT_MODULE_NAME = WeChatAssistantGUI;
+				PRODUCT_NAME = wechat_assistant;
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		7B2C7EEE71212C565F7383BF /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = 2Z82883K2G;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		8D19FA43B7CE4340E03F572B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "com.wuxiancai.wechat-assistant.tests";
+				SDKROOT = macosx;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/wechat_assistant.app/Contents/MacOS/wechat_assistant";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		0E7153468F1948E6B2E5A632 /* Build configuration list for PBXNativeTarget "wechat_assistant" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				38B84BF1C409476DC46CD602 /* Debug */,
+				689AE19C458862FD01A823BF /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		51FCABE802DA01C4CD5DE4B0 /* Build configuration list for PBXProject "WeChatAssistantGUI" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7B2C7EEE71212C565F7383BF /* Debug */,
+				1C43CC2173119AB412292F7D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		56CA49FBEDF43452DEE972B7 /* Build configuration list for PBXNativeTarget "wechat_assistantTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				8D19FA43B7CE4340E03F572B /* Debug */,
+				335046FB3EF24FAF5DC26081 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = D65CD1D927BF25D263F82167 /* Project object */;
+}

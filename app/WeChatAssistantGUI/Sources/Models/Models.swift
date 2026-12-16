@@ -1,0 +1,423 @@
+import Foundation
+import CryptoKit
+
+enum Direction: String, Codable, Sendable {
+    case incoming
+    case outgoing
+    case unknown
+
+    init(from decoder: Decoder) throws {
+        let value = try decoder.singleValueContainer().decode(String.self)
+        self = Direction(rawValue: value) ?? .unknown
+    }
+}
+
+struct AccountInfo: Codable, Hashable, Sendable {
+    let wxid: String
+    let name: String
+}
+
+struct HealthResponse: Codable, Sendable {
+    let ready: Bool
+    let currentAccount: AccountInfo?
+    let capabilities: [String]?
+
+    enum CodingKeys: String, CodingKey {
+        case ready
+        case currentAccount = "current_account"
+        case capabilities
+    }
+}
+
+struct Paging: Codable, Hashable, Sendable {
+    let limit: Int
+    let offset: Int
+    let returned: Int
+    let hasMore: Bool
+    let total: Int
+
+    enum CodingKeys: String, CodingKey {
+        case limit
+        case offset
+        case returned
+        case hasMore = "has_more"
+        case total
+    }
+}
+
+struct Stats: Codable, Sendable {
+    let scanned: Int?
+    let skipped: Int?
+    let elapsedMs: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case scanned
+        case skipped
+        case elapsedMs = "elapsed_ms"
+    }
+}
+
+struct TimelineEnvelope: Codable, Sendable {
+    let items: [TimelineMessage]
+    let paging: Paging
+    let stats: Stats?
+}
+
+struct TimelineMessage: Codable, Hashable, Identifiable, Sendable {
+    let sortSeq: Int64
+    let serverID: Int64
+    let msgType: UInt32
+    let subType: UInt32
+    let sender: String
+    let senderDisplayName: String
+    let talker: String
+    let talkerDisplayName: String
+    let createTime: Int64
+    let status: Int32
+    let direction: Direction
+    let snippet: String
+
+    var id: String { MessageIdentity.make(from: self) }
+    var isGroup: Bool { talker.hasSuffix("@chatroom") }
+
+    enum CodingKeys: String, CodingKey {
+        case sortSeq = "sort_seq"
+        case serverID = "server_id"
+        case msgType = "msg_type"
+        case subType = "sub_type"
+        case sender
+        case senderDisplayName = "sender_display_name"
+        case talker
+        case talkerDisplayName = "talker_display_name"
+        case createTime = "create_time"
+        case status
+        case direction
+        case snippet
+    }
+}
+
+struct SearchEnvelope: Codable, Sendable {
+    let items: [SearchHit]
+    let paging: Paging
+    let stats: Stats?
+}
+
+struct SearchHit: Codable, Hashable, Identifiable, Sendable {
+    let serverID: Int64
+    let talker: String
+    let talkerDisplayName: String
+    let sender: String
+    let senderDisplayName: String
+    let direction: Direction
+    let createTime: Int64
+    let sortSeq: Int64
+    let msgType: UInt32
+    let subType: UInt32
+    let snippet: String
+    let hitType: String
+
+    var id: String { "search:\(talker):\(talker):\(serverID):\(sortSeq):\(createTime)" }
+
+    enum CodingKeys: String, CodingKey {
+        case serverID = "server_id"
+        case talker
+        case talkerDisplayName = "talker_display_name"
+        case sender
+        case senderDisplayName = "sender_display_name"
+        case direction
+        case createTime = "create_time"
+        case sortSeq = "sort_seq"
+        case msgType = "msg_type"
+        case subType = "sub_type"
+        case snippet
+        case hitType = "hit_type"
+    }
+
+    var timelineMessage: TimelineMessage {
+        TimelineMessage(
+            sortSeq: sortSeq,
+            serverID: serverID,
+            msgType: msgType,
+            subType: subType,
+            sender: sender,
+            senderDisplayName: senderDisplayName,
+            talker: talker,
+            talkerDisplayName: talkerDisplayName,
+            createTime: createTime,
+            status: 0,
+            direction: direction,
+            snippet: snippet
+        )
+    }
+}
+
+struct ServerStatusReport: Codable, Sendable {
+    let status: String
+    let ready: Bool
+    let baseURL: String?
+    let cliVersion: String?
+    let currentAccount: AccountInfo?
+
+    enum CodingKeys: String, CodingKey {
+        case status
+        case ready
+        case baseURL = "base_url"
+        case cliVersion = "cli_version"
+        case currentAccount = "current_account"
+    }
+}
+
+struct BackendMetadata: Codable, Sendable {
+    let name: String
+    let version: String
+    let commit: String
+    let builtAt: String
+    let source: String
+    let binarySHA256: String
+    let serverURL: String
+
+    enum CodingKeys: String, CodingKey {
+        case name
+        case version
+        case commit
+        case builtAt = "built_at"
+        case source
+        case binarySHA256 = "binary_sha256"
+        case serverURL = "server_url"
+    }
+}
+
+enum MessageIdentity {
+    static func make(from message: TimelineMessage) -> String {
+        let material = [
+            message.talker,
+            String(message.serverID),
+            String(message.sortSeq),
+            String(message.createTime),
+            String(message.msgType),
+            String(message.subType),
+            message.sender,
+            message.snippet,
+        ].joined(separator: "\u{1f}")
+        return SHA256.hash(data: Data(material.utf8))
+            .map { String(format: "%02x", $0) }
+            .joined()
+    }
+}
+
+enum ChatScope: String, CaseIterable, Identifiable {
+    case all
+    case privateChat = "private"
+    case group
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .all: "全部"
+        case .privateChat: "私聊"
+        case .group: "群聊"
+        }
+    }
+}
+
+enum MessageTypeFilter: String, CaseIterable, Identifiable {
+    case all
+    case text
+    case image
+    case voice
+    case video
+    case file
+    case link
+    case system
+    case revoke
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .all: "全部类型"
+        case .text: "文本"
+        case .image: "图片"
+        case .voice: "语音"
+        case .video: "视频"
+        case .file: "文件"
+        case .link: "链接"
+        case .system: "系统"
+        case .revoke: "撤回"
+        }
+    }
+
+    func matches(_ message: TimelineMessage) -> Bool {
+        switch self {
+        case .all:
+            return true
+        case .text:
+            return message.msgType == 1
+        case .image:
+            return message.msgType == 3
+        case .voice:
+            return message.msgType == 34
+        case .video:
+            return message.msgType == 43
+        case .file:
+            return message.snippet.hasPrefix("[文件]")
+        case .link:
+            return message.snippet.hasPrefix("[链接]")
+        case .system:
+            return message.msgType == 10_000
+        case .revoke:
+            return message.msgType == 10_002 || message.snippet.hasPrefix("[revoke]")
+        }
+    }
+}
+
+struct MessageFilter: Sendable {
+    var scope: ChatScope = .all
+    var type: MessageTypeFilter = .all
+    var talker: String?
+    var localQuery: String = ""
+
+    func apply(to messages: [TimelineMessage]) -> [TimelineMessage] {
+        let needle = localQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        return messages.filter { message in
+            switch scope {
+            case .all:
+                break
+            case .privateChat where message.isGroup:
+                return false
+            case .group where !message.isGroup:
+                return false
+            default:
+                break
+            }
+            if let talker, message.talker != talker {
+                return false
+            }
+            guard type.matches(message) else {
+                return false
+            }
+            if !needle.isEmpty {
+                let haystack = [
+                    message.snippet,
+                    message.senderDisplayName,
+                    message.talkerDisplayName,
+                ].joined(separator: " ")
+                if !haystack.localizedCaseInsensitiveContains(needle) {
+                    return false
+                }
+            }
+            return true
+        }
+    }
+}
+
+enum ConnectionState: Equatable, Sendable {
+    case checking
+    case connecting
+    case connected
+    case reconnecting(seconds: Int)
+    case notReady
+    case unavailable(String)
+
+    var title: String {
+        switch self {
+        case .checking: "检查中"
+        case .connecting: "连接中"
+        case .connected: "已连接"
+        case .reconnecting(let seconds): "\(seconds) 秒后重连"
+        case .notReady: "未就绪"
+        case .unavailable: "服务不可用"
+        }
+    }
+}
+
+enum SetupCheckState: String, Codable, Sendable {
+    case satisfied
+    case userActionRequired
+    case failed
+}
+
+enum SetupCheckID: String, CaseIterable, Identifiable, Sendable {
+    case backend
+    case sip
+    case developerTools
+    case developerGroup
+    case lldb
+    case python
+    case wechatProcess
+    case wechatLogin
+    case service
+    case health
+    case timeline
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .backend: "内置后端"
+        case .sip: "SIP"
+        case .developerTools: "Developer Tools"
+        case .developerGroup: "_developer 组"
+        case .lldb: "LLDB"
+        case .python: "Python 3"
+        case .wechatProcess: "微信运行"
+        case .wechatLogin: "微信登录"
+        case .service: "本机 HTTP 服务"
+        case .health: "后端健康"
+        case .timeline: "消息读取"
+        }
+    }
+}
+
+struct SetupCheck: Identifiable, Sendable {
+    let id: SetupCheckID
+    var state: SetupCheckState
+    var summary: String
+    var why: String
+    var risk: String
+    var steps: [String]
+    var command: String?
+}
+
+extension TimelineMessage {
+    var systemImage: String {
+        if snippet.hasPrefix("[文件]") { return "doc" }
+        if snippet.hasPrefix("[链接]") { return "link" }
+        if snippet.hasPrefix("[引用]") { return "quote.bubble" }
+        if snippet.hasPrefix("[聊天记录]") {
+            return "bubble.left.and.text.bubble.right"
+        }
+        return switch msgType {
+        case 1: "text.bubble"
+        case 3: "photo"
+        case 34: "waveform"
+        case 42: "person.crop.rectangle"
+        case 43: "video"
+        case 47: "face.smiling"
+        case 48: "location"
+        case 10_000: "gearshape"
+        case 10_002: "arrow.uturn.backward.circle"
+        default: "questionmark.bubble"
+        }
+    }
+
+    var readableType: String {
+        if snippet.hasPrefix("[文件]") { return "文件" }
+        if snippet.hasPrefix("[链接]") { return "链接" }
+        if snippet.hasPrefix("[引用]") { return "引用" }
+        return switch msgType {
+        case 1: "文本"
+        case 3: "图片"
+        case 34: "语音"
+        case 42: "名片"
+        case 43: "视频"
+        case 47: "表情"
+        case 48: "位置"
+        case 49: "应用消息"
+        case 10_000: "系统"
+        case 10_002: "撤回"
+        default: "未知类型 \(msgType)"
+        }
+    }
+}

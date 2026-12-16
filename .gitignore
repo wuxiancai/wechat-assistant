@@ -9,3 +9,6 @@ xcuserdata/
 
 # Local backend materialization
 backend/runtime/
+app/WeChatAssistantGUI/Resources/Backend/wx-cli
+app/WeChatAssistantGUI/Resources/Backend/version.json
+app/WeChatAssistantGUI/Resources/Backend/LICENSE

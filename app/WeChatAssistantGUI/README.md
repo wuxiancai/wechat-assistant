@@ -28,6 +28,41 @@ Tests/
 7. 实现后端启动管理器和服务复用。
 8. 添加单元测试和本机 API 集成测试。
 
+## 构建
+
+开发环境需要 Xcode、XcodeGen 和本机同版本 `wx-cli`。
+
+```sh
+./Scripts/build_app.sh
+```
+
+构建产物：
+
+```text
+app/WeChatAssistantGUI/build/DerivedData/Build/Products/Debug/wechat_assistant.app
+```
+
+运行全部单元测试：
+
+```sh
+./Scripts/test_app.sh
+```
+
+`prepare_backend.sh` 会把 PATH 中或 `WXCLI_BINARY_PATH` 指定的后端复制到 App Resources，并按 `backend/version.json` 校验 SHA-256。Release 打包不得从网络临时下载后端。
+
+## 当前实现
+
+- 菜单栏入口和独立主窗口
+- health、timeline、search 和 SSE 客户端
+- 断线重连、60 秒回补和稳定 ID 去重
+- 私聊、群聊、消息类型、会话和搜索筛选
+- 消息列表、详情检查器、复制正文
+- 后端版本校验、安装、服务复用和健康检查
+- SIP、Developer Tools、用户组、LLDB、Python、微信状态向导
+- 未就绪时阻止显示消息
+
+发布前仍需补齐 App 图标、Developer ID 签名、公证和 DMG 打包。
+
 ## 约束
 
 - 只访问 `http://127.0.0.1:9100`。

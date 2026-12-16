@@ -1,0 +1,58 @@
+name: WeChatAssistantGUI
+
+options:
+  bundleIdPrefix: com.wuxiancai
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: 2Z82883K2G
+
+targets:
+  wechat_assistant:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources
+      - path: Resources
+        buildPhase: resources
+        excludes:
+          - README.md
+    settings:
+      base:
+        PRODUCT_NAME: wechat_assistant
+        PRODUCT_MODULE_NAME: WeChatAssistantGUI
+        PRODUCT_BUNDLE_IDENTIFIER: com.wuxiancai.wechat-assistant
+        MARKETING_VERSION: 0.1.0
+        CURRENT_PROJECT_VERSION: 1
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_LSUIElement: YES
+        INFOPLIST_KEY_CFBundleDisplayName: 微信助手
+        INFOPLIST_KEY_NSHumanReadableCopyright: Copyright © 2026
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_HARDENED_RUNTIME: YES
+        COMBINE_HIDPI_IMAGES: YES
+    scheme:
+      testTargets:
+        - wechat_assistantTests
+
+  wechat_assistantTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: Tests
+        excludes:
+          - README.md
+    dependencies:
+      - target: wechat_assistant
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.wuxiancai.wechat-assistant.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/wechat_assistant.app/Contents/MacOS/wechat_assistant"
+        BUNDLE_LOADER: "$(TEST_HOST)"
