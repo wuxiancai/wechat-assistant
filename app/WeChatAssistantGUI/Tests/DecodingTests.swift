@@ -112,7 +112,7 @@ final class DecodingTests: XCTestCase {
             from: Data(contentsOf: versionURL)
         )
         XCTAssertEqual(metadata.version, "0.7.4")
-        XCTAssertEqual(metadata.serverURL, "http://127.0.0.1:9100")
+        XCTAssertEqual(metadata.binarySHA256.count, 64)
     }
 
     private func makeMessage(

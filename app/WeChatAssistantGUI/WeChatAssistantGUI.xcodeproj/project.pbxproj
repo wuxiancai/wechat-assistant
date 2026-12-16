@@ -15,6 +15,7 @@
 		3146E5D22FA1121F9306DDF3 /* MainWindowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4C2CF1B5A34047E26011230 /* MainWindowView.swift */; };
 		3B7BA5D9EA6AE0EF168B7796 /* SSEParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB0FD75D1BF2F37290D5C646 /* SSEParserTests.swift */; };
 		41DBE8CD74A48FB30AAD42F5 /* SetupWizardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF6CB307ADF2A96FD71E5C65 /* SetupWizardView.swift */; };
+		44C80A6A59F777768C4153ED /* wx-cli in Resources */ = {isa = PBXBuildFile; fileRef = FBB53DB08A976E0385B29122 /* wx-cli */; };
 		53F12C625C520FD8EEB94ED5 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C48EA40283C6A9A5150662F4 /* RootView.swift */; };
 		556109DF63C8542271B34315 /* MenuBarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BA9A199EEC084705BF872B9 /* MenuBarController.swift */; };
 		773B700F230C7DC3A53D8383 /* BackendManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E33E031A2F2EA24728BB5192 /* BackendManager.swift */; };
@@ -23,10 +24,12 @@
 		B0F076D3A7C2C34C2651BA64 /* FilterBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC4A46ADA8FF47D0041CE5C0 /* FilterBarView.swift */; };
 		C776D991C6F3428A6D1B2304 /* SetupCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 628912BA203E2A5EC2BAA7F4 /* SetupCoordinator.swift */; };
 		CA71DD7B17D0F0862A36A065 /* ConnectionStatusView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACADA33F2AF16AA7B161CE3E /* ConnectionStatusView.swift */; };
+		CB2851C911A8D736A5634B00 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = FC061D37A7BDB536E6465872 /* LICENSE */; };
 		DDADAC696CCC80CAAA0ECD6C /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2B2E585243E6E7E90215C12 /* Models.swift */; };
 		E2BDC05DB8ECCC13790A4899 /* SetupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2948D9F768A5F6A15A3A09 /* SetupTests.swift */; };
 		E6364CF1DF8DAE2CA75B9D22 /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB432FE5E1DB8FB8AC53E445 /* APIClient.swift */; };
 		EBDC892DFE959052CF9166C4 /* AppViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0F989D5712171F76B70375E /* AppViewModel.swift */; };
+		F485FF8D0CCDBF1C77F59F7D /* version.json in Resources */ = {isa = PBXBuildFile; fileRef = 8942101E2718873C3435FC89 /* version.json */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -47,6 +50,7 @@
 		72FC207F45DF052AC7629D76 /* MessageStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageStoreTests.swift; sourceTree = "<group>"; };
 		7BA9A199EEC084705BF872B9 /* MenuBarController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarController.swift; sourceTree = "<group>"; };
 		84D88B5EFB7E45A098663F5C /* WeChatAssistantGUIApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeChatAssistantGUIApp.swift; sourceTree = "<group>"; };
+		8942101E2718873C3435FC89 /* version.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = version.json; sourceTree = "<group>"; };
 		958F6FCC5391483E0F6DCCE2 /* wechat_assistantTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = wechat_assistantTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		9A05D02EE9C585CD687A453E /* wechat_assistant.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = wechat_assistant.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		9A0BD6A2FA856B236A8F01A9 /* DecodingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DecodingTests.swift; sourceTree = "<group>"; };
@@ -61,6 +65,8 @@
 		EB432FE5E1DB8FB8AC53E445 /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
 		EC4A46ADA8FF47D0041CE5C0 /* FilterBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterBarView.swift; sourceTree = "<group>"; };
 		F4B15ED588269994063832FF /* MessageStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageStore.swift; sourceTree = "<group>"; };
+		FBB53DB08A976E0385B29122 /* wx-cli */ = {isa = PBXFileReference; path = "wx-cli"; sourceTree = "<group>"; };
+		FC061D37A7BDB536E6465872 /* LICENSE */ = {isa = PBXFileReference; path = LICENSE; sourceTree = "<group>"; };
 		FF6CB307ADF2A96FD71E5C65 /* SetupWizardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupWizardView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -102,6 +108,14 @@
 			path = Views;
 			sourceTree = "<group>";
 		};
+		534775493B1B1E00AA438FD1 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				A541A471579833AA50831C52 /* Backend */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
 		54BA3B1BAB69239E4A14E64F /* Models */ = {
 			isa = PBXGroup;
 			children = (
@@ -131,10 +145,21 @@
 		8A233C64BBBFEDAC49D43C3C = {
 			isa = PBXGroup;
 			children = (
+				534775493B1B1E00AA438FD1 /* Resources */,
 				172ED8A6740D9E9AF6D4EAAB /* Sources */,
 				C884369305FAE2B10BDF90AF /* Tests */,
 				7F5C531F8690BB640591726E /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		A541A471579833AA50831C52 /* Backend */ = {
+			isa = PBXGroup;
+			children = (
+				FC061D37A7BDB536E6465872 /* LICENSE */,
+				8942101E2718873C3435FC89 /* version.json */,
+				FBB53DB08A976E0385B29122 /* wx-cli */,
+			);
+			path = Backend;
 			sourceTree = "<group>";
 		};
 		BA071423DF1F0EC9BCF51283 /* Networking */ = {
@@ -191,6 +216,7 @@
 			buildConfigurationList = 0E7153468F1948E6B2E5A632 /* Build configuration list for PBXNativeTarget "wechat_assistant" */;
 			buildPhases = (
 				FE9EFEDB5B6358D3B0A08D75 /* Sources */,
+				706F53022A9E9F5EE1F04C20 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -241,6 +267,19 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		706F53022A9E9F5EE1F04C20 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				CB2851C911A8D736A5634B00 /* LICENSE in Resources */,
+				F485FF8D0CCDBF1C77F59F7D /* version.json in Resources */,
+				44C80A6A59F777768C4153ED /* wx-cli in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		663B2F9B7D9B9BDE65081817 /* Sources */ = {

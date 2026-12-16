@@ -179,36 +179,29 @@ final class SetupCoordinator: ObservableObject {
 
     private func checkBackend() async -> SetupCheck {
         do {
-            let metadata = try await backend.validateInstalledBackend()
+            let metadata = try await backend.validateAndPrepareBackend()
             return SetupCheck(
                 id: .backend,
                 state: .satisfied,
-                summary: "系统已安装 \(metadata.name) \(metadata.version)",
-                why: "GUI 调用系统安装的 wx-cli 读取本机消息。",
-                risk: "wx-cli 被移动、升级或降级后需要重新检测。",
+                summary: "\(metadata.name) \(metadata.version) 已校验",
+                why: "GUI 通过固定版本后端读取消息。",
+                risk: "版本或文件变化会导致接口不兼容。",
                 steps: [],
-                command: "wx-cli --version"
+                command: nil
             )
         } catch {
-            let isActionRequired: Bool
-            switch error as? BackendManagerError {
-            case .binaryMissing, .versionMismatch:
-                isActionRequired = true
-            default:
-                isActionRequired = false
-            }
             return SetupCheck(
                 id: .backend,
-                state: isActionRequired ? .userActionRequired : .failed,
+                state: .failed,
                 summary: error.localizedDescription,
-                why: "GUI 不在 App 内封装 wx-cli，需要调用系统安装的兼容版本。",
-                risk: "未安装或版本不兼容时无法读取消息。",
+                why: "GUI 需要固定版本的 wx-cli 后端。",
+                risk: "后端缺失或被替换时无法安全读取消息。",
                 steps: [
-                    "安装 wx-cli 0.7.4，或把它放到 ~/.local/bin、Homebrew 路径或当前 Shell 的 PATH 中。",
-                    "在终端执行 wx-cli --version，确认版本为 0.7.4。",
-                    "返回 App 点击“重新检测”。",
+                    "重新安装 App。",
+                    "确认 App Resources/Backend/wx-cli 存在。",
+                    "重新检测版本和 SHA-256。",
                 ],
-                command: "wx-cli --version"
+                command: nil
             )
         }
     }

@@ -1,7 +1,10 @@
+import CryptoKit
 import Foundation
 
 enum BackendManagerError: LocalizedError {
+    case metadataMissing
     case binaryMissing
+    case hashMismatch(expected: String, actual: String)
     case versionMismatch(expected: String, actual: String)
     case processFailed(String)
     case processTimeout
@@ -10,14 +13,18 @@ enum BackendManagerError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
+        case .metadataMissing:
+            "内置后端版本信息缺失。"
         case .binaryMissing:
-            "未找到系统安装的 wx-cli。请将它安装到 ~/.local/bin、Homebrew 路径或当前 Shell 的 PATH 中。"
+            "未找到 wx-cli 后端。"
+        case .hashMismatch:
+            "内置后端完整性校验失败。"
         case .versionMismatch(let expected, let actual):
-            "系统 wx-cli 版本不匹配：需要 \(expected)，当前 \(actual)。"
+            "后端版本不匹配：需要 \(expected)，当前 \(actual)。"
         case .processFailed(let detail):
-            "wx-cli 命令执行失败：\(detail)"
+            "后端命令执行失败：\(detail)"
         case .processTimeout:
-            "wx-cli 命令执行超时。"
+            "后端命令执行超时。"
         case .serviceIncompatible(let detail):
             "本机服务版本或账号不兼容：\(detail)"
         case .serviceNotReady:
@@ -65,61 +72,76 @@ private final class ProcessHandle: @unchecked Sendable {
 }
 
 actor BackendManager {
-    static let requiredMetadata = BackendMetadata(
+    static let metadataFallback = BackendMetadata(
         name: "wx-cli",
         version: "0.7.4",
         commit: "6da4a37873186155ca1f20aeffbb3a54ff9e157c",
         builtAt: "2026-12-16",
         source: "https://github.com/pandorafuture/wx-cli",
+        binarySHA256: "44cfeba0f2a752b16b2dbf85ff681130759e1707e595ff8fe49475218b4cd1b5",
         serverURL: "http://127.0.0.1:9100"
     )
 
     private let fileManager = FileManager.default
+    private var installedBinary: URL?
+    private var metadata: BackendMetadata?
 
-    func validateInstalledBackend() async throws -> BackendMetadata {
-        let executable = try await installedExecutable()
+    func validateAndPrepareBackend() async throws -> BackendMetadata {
+        if let metadata, installedBinary != nil {
+            return metadata
+        }
+        let metadata = try loadMetadata()
+        let source = try await locateSourceBinary()
+        let data = try Data(contentsOf: source)
+        let actualHash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        guard actualHash == metadata.binarySHA256 else {
+            throw BackendManagerError.hashMismatch(
+                expected: metadata.binarySHA256,
+                actual: actualHash
+            )
+        }
+
+        let directory = try applicationSupportDirectory()
+            .appendingPathComponent("backend/\(metadata.version)", isDirectory: true)
+        try fileManager.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
+        let destination = directory.appendingPathComponent("wx-cli")
+        if !fileManager.fileExists(atPath: destination.path)
+            || (try? Data(contentsOf: destination)) != data {
+            let temporary = directory.appendingPathComponent(".wx-cli-\(UUID().uuidString)")
+            try data.write(to: temporary, options: .atomic)
+            try fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: temporary.path)
+            if fileManager.fileExists(atPath: destination.path) {
+                try fileManager.removeItem(at: destination)
+            }
+            try fileManager.moveItem(at: temporary, to: destination)
+        }
+
         let result = try await runProcess(
-            executable: executable,
+            executable: destination,
             arguments: ["--version"],
             timeout: .seconds(15)
         )
-        guard result.status == 0 else {
-            let detail = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
-            throw BackendManagerError.processFailed(
-                detail.isEmpty ? "wx-cli --version 返回退出码 \(result.status)" : detail
-            )
-        }
-        guard Self.versionOutputMatches(result.stdout) else {
+        guard result.status == 0, result.stdout.contains(metadata.version) else {
             throw BackendManagerError.versionMismatch(
-                expected: Self.requiredMetadata.version,
+                expected: metadata.version,
                 actual: result.stdout.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
             )
         }
-        return Self.requiredMetadata
+        self.metadata = metadata
+        installedBinary = destination
+        return metadata
     }
 
     func installedExecutable() async throws -> URL {
-        let environment = ProcessInfo.processInfo.environment
-        let candidates = Self.standardExecutableCandidates(
-            homeDirectory: fileManager.homeDirectoryForCurrentUser,
-            environment: environment
-        )
-        for candidate in candidates where fileManager.isExecutableFile(atPath: candidate.path) {
-            return candidate
+        _ = try await validateAndPrepareBackend()
+        guard let installedBinary else {
+            throw BackendManagerError.binaryMissing
         }
-
-        if let result = try? await Self.runProcess(
-            executable: URL(fileURLWithPath: "/bin/zsh"),
-            arguments: ["-lc", "command -v wx-cli"],
-            timeout: .seconds(5)
-        ), result.status == 0 {
-            let path = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-            let url = URL(fileURLWithPath: path).standardizedFileURL
-            if path.hasPrefix("/"), fileManager.isExecutableFile(atPath: url.path) {
-                return url
-            }
-        }
-        throw BackendManagerError.binaryMissing
+        return installedBinary
     }
 
     func serverStatus() async throws -> ServerStatusReport {
@@ -141,7 +163,7 @@ actor BackendManager {
     }
 
     func ensureServer(apiClient: APIClient) async throws -> HealthResponse {
-        let metadata = try await validateInstalledBackend()
+        let metadata = try await validateAndPrepareBackend()
         let status = try await serverStatus()
         if status.ready, let version = status.cliVersion, !version.contains(metadata.version) {
             throw BackendManagerError.serviceIncompatible(version)
@@ -243,45 +265,82 @@ actor BackendManager {
         }
     }
 
-    static func versionOutputMatches(_ output: String) -> Bool {
-        output
-            .split(whereSeparator: {
-                $0.isWhitespace || $0 == "(" || $0 == ")"
-            })
-            .contains { String($0) == requiredMetadata.version }
+    private func loadMetadata() throws -> BackendMetadata {
+        if let resourceURL = Bundle.main.resourceURL {
+            for candidate in ["Backend/version.json", "version.json"] {
+                let url = resourceURL.appendingPathComponent(candidate)
+                if fileManager.fileExists(atPath: url.path) {
+                    do {
+                        return try JSONDecoder().decode(
+                            BackendMetadata.self,
+                            from: Data(contentsOf: url)
+                        )
+                    } catch {
+                        throw BackendManagerError.metadataMissing
+                    }
+                }
+            }
+        }
+        #if DEBUG
+        return Self.metadataFallback
+        #else
+        throw BackendManagerError.metadataMissing
+        #endif
     }
 
-    static func standardExecutableCandidates(
-        homeDirectory: URL,
-        environment: [String: String]
-    ) -> [URL] {
-        var paths: [String] = []
-        if let explicit = environment["WXCLI_BINARY_PATH"]?
-            .trimmingCharacters(in: .whitespacesAndNewlines),
-            !explicit.isEmpty {
-            paths.append((explicit as NSString).expandingTildeInPath)
+    private func locateSourceBinary() async throws -> URL {
+        if let resourceURL = Bundle.main.resourceURL {
+            for candidate in ["Backend/wx-cli", "wx-cli"] {
+                let url = resourceURL.appendingPathComponent(candidate)
+                if fileManager.isExecutableFile(atPath: url.path) {
+                    return url
+                }
+            }
         }
-        paths.append(homeDirectory.appendingPathComponent(".local/bin/wx-cli").path)
-        paths.append(contentsOf: [
-            "/opt/homebrew/bin/wx-cli",
-            "/usr/local/bin/wx-cli",
-            homeDirectory.appendingPathComponent(".cargo/bin/wx-cli").path,
-        ])
-        if let searchPath = environment["PATH"] {
-            paths.append(contentsOf: searchPath.split(separator: ":").compactMap { directory in
-                let path = (String(directory) as NSString).expandingTildeInPath
-                guard path.hasPrefix("/") else { return nil }
+        #if DEBUG
+        if let path = ProcessInfo.processInfo.environment["WXCLI_BINARY_PATH"],
+           fileManager.isExecutableFile(atPath: path) {
+            return URL(fileURLWithPath: path)
+        }
+        let candidates = [
+            FileManager.default.homeDirectoryForCurrentUser
+                .appendingPathComponent(".local/bin/wx-cli"),
+            URL(fileURLWithPath: "/opt/homebrew/bin/wx-cli"),
+            URL(fileURLWithPath: "/usr/local/bin/wx-cli"),
+        ]
+        if let candidate = candidates.first(where: {
+            fileManager.isExecutableFile(atPath: $0.path)
+        }) {
+            return candidate
+        }
+        if let result = try? await Self.runProcess(
+            executable: URL(fileURLWithPath: "/usr/bin/env"),
+            arguments: ["which", "wx-cli"],
+            timeout: .seconds(5)
+        ), result.status == 0 {
+            let path = result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+            if fileManager.isExecutableFile(atPath: path) {
                 return URL(fileURLWithPath: path)
-                    .appendingPathComponent("wx-cli")
-                    .path
-            })
+            }
         }
+        #endif
+        throw BackendManagerError.binaryMissing
+    }
 
-        var seen: Set<String> = []
-        return paths.compactMap { path in
-            guard path.hasPrefix("/"), seen.insert(path).inserted else { return nil }
-            return URL(fileURLWithPath: path).standardizedFileURL
-        }
+    private func applicationSupportDirectory() throws -> URL {
+        let base = try fileManager.url(
+            for: .applicationSupportDirectory,
+            in: .userDomainMask,
+            appropriateFor: nil,
+            create: true
+        )
+        let directory = base.appendingPathComponent("WeChatAssistantGUI", isDirectory: true)
+        try fileManager.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
+        return directory
     }
 
     private func runProcess(

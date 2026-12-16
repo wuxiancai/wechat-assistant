@@ -12,6 +12,8 @@ Sources/
   Networking/
   Store/
   Views/
+Resources/
+  Backend/
 Tests/
 ```
 
@@ -28,7 +30,7 @@ Tests/
 
 ## 构建
 
-开发环境需要 Xcode、XcodeGen 和用户自行安装的 `wx-cli 0.7.4`。
+开发环境需要 Xcode、XcodeGen 和本机同版本 `wx-cli`。
 
 ```sh
 ./Scripts/build_app.sh
@@ -46,16 +48,7 @@ app/WeChatAssistantGUI/build/DerivedData/Build/Products/Debug/wechat_assistant.a
 ./Scripts/test_app.sh
 ```
 
-构建过程不会把 `wx-cli` 复制到 App Resources。App 启动时会依次检查 `WXCLI_BINARY_PATH`、常见安装位置、当前 PATH 和登录 Shell，再执行 `wx-cli --version` 校验版本。
-构建和测试脚本都会检查最终 App 内不存在 `wx-cli`。
-
-推荐安装位置：
-
-```text
-~/.local/bin/wx-cli
-/opt/homebrew/bin/wx-cli
-/usr/local/bin/wx-cli
-```
+`prepare_backend.sh` 会把 PATH 中或 `WXCLI_BINARY_PATH` 指定的后端复制到 App Resources，并按 `backend/version.json` 校验 SHA-256。Release 打包不得从网络临时下载后端。
 
 ## 当前实现
 
@@ -64,7 +57,7 @@ app/WeChatAssistantGUI/build/DerivedData/Build/Products/Debug/wechat_assistant.a
 - 断线重连、60 秒回补和稳定 ID 去重
 - 私聊、群聊、消息类型、会话和搜索筛选
 - 消息列表、详情检查器、复制正文
-- 系统 wx-cli 发现、版本校验、服务复用和健康检查
+- 后端版本校验、安装、服务复用和健康检查
 - SIP、Developer Tools、用户组、LLDB、Python、微信状态向导
 - 未就绪时阻止显示消息
 
@@ -74,7 +67,6 @@ app/WeChatAssistantGUI/build/DerivedData/Build/Products/Debug/wechat_assistant.a
 
 - 只访问 `http://127.0.0.1:9100`。
 - 不直接访问微信数据。
-- 不内置、复制或分发 wx-cli。
 - 不提供发送、回复或修改能力。
 - 不在日志中记录聊天正文。
 - 不删除或修改 `backend`、`docs`、`third_party`。
