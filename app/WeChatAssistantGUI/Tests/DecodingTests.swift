@@ -37,6 +37,29 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(search.items[0].timelineMessage.snippet, "你好")
     }
 
+    func testLocalHTTPPolicyRejectsOtherOrigins() throws {
+        for value in [
+            "https://example.invalid/",
+            "http://127.0.0.1:9099/",
+            "http://127.0.0.1.example.invalid:9100/",
+            "http://user@127.0.0.1:9100/",
+        ] {
+            XCTAssertFalse(LocalHTTPPolicy.permits(try XCTUnwrap(URL(string: value))))
+        }
+        XCTAssertTrue(LocalHTTPPolicy.permits(try XCTUnwrap(URL(string: "http://127.0.0.1:9100/"))))
+    }
+
+    func testDecodeErrorDoesNotExposeInputContents() {
+        let syntheticPrivateValue = "PRIVATE_FIXTURE"
+        let invalid = Data("""
+        {"ready":"\(syntheticPrivateValue)","capabilities":[]}
+        """.utf8)
+        XCTAssertThrowsError(try APIClient.decode(HealthResponse.self, from: invalid)) { error in
+            XCTAssertEqual(error.localizedDescription, "本机服务返回的数据格式无效。")
+            XCTAssertFalse(error.localizedDescription.contains(syntheticPrivateValue))
+        }
+    }
+
     func testMessageIdentityIsStableAndContentSpecific() {
         let first = makeMessage(snippet: "你好")
         let second = makeMessage(snippet: "你好")
@@ -59,6 +82,24 @@ final class DecodingTests: XCTestCase {
         XCTAssertTrue(filter.apply(to: [privateMessage, groupMessage]).isEmpty)
     }
 
+    func testMessagePresentationSortsNewerTimeAndSequenceFirst() {
+        let newest = makeMessage(snippet: "newest", time: 12, sequence: 1)
+        let sameTimeEarlier = makeMessage(snippet: "earlier", time: 11, sequence: 9)
+        let sameTimeLater = makeMessage(snippet: "later", time: 11, sequence: 10)
+        XCTAssertEqual(
+            MessagePresentation.newestFirst([sameTimeEarlier, sameTimeLater, newest]),
+            [newest, sameTimeLater, sameTimeEarlier]
+        )
+    }
+
+    func testMessageHighlightFindsAllCaseInsensitiveRanges() {
+        let text = "🧪 ddr5，匹配 DDR5 和 dDr5"
+        let ranges = MessagePresentation.matchRanges(in: text, query: " DDR5 ")
+        XCTAssertEqual(ranges.map { String(text[$0]) }, ["ddr5", "DDR5", "dDr5"])
+        XCTAssertTrue(MessagePresentation.matchRanges(in: text, query: "   ").isEmpty)
+        XCTAssertTrue(MessagePresentation.matchRanges(in: text, query: "DDR4").isEmpty)
+    }
+
     func testBackendMetadataMatchesRepositoryPin() throws {
         let testsDirectory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         let versionURL = testsDirectory
@@ -77,10 +118,12 @@ final class DecodingTests: XCTestCase {
     private func makeMessage(
         talker: String = "wxid_friend",
         isGroup: Bool = false,
-        snippet: String = "你好"
+        snippet: String = "你好",
+        time: Int64 = 1_800_000_000,
+        sequence: Int64 = 10
     ) -> TimelineMessage {
         TimelineMessage(
-            sortSeq: 10,
+            sortSeq: sequence,
             serverID: 20,
             msgType: 1,
             subType: 0,
@@ -88,7 +131,7 @@ final class DecodingTests: XCTestCase {
             senderDisplayName: isGroup ? "群友" : "好友",
             talker: talker,
             talkerDisplayName: isGroup ? "群聊" : "好友",
-            createTime: 1_800_000_000,
+            createTime: time,
             status: 0,
             direction: .incoming,
             snippet: snippet

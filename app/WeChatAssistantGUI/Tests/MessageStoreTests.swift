@@ -38,6 +38,48 @@ final class MessageStoreTests: XCTestCase {
         XCTAssertEqual(cursor.lastMessageTime, 0)
     }
 
+    func testClearRemovesOnlyCurrentAccountsSavedCursor() async throws {
+        let suiteName = "MessageStoreTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let store = MessageStore(suiteName: suiteName)
+
+        await store.configure(account: "a")
+        _ = await store.merge([sampleMessage(time: 10, sequence: 1, text: "fixture-a")], forAccount: "a")
+        await store.configure(account: "b")
+        _ = await store.merge([sampleMessage(time: 20, sequence: 2, text: "fixture-b")], forAccount: "b")
+        await store.configure(account: "a")
+        await store.clear()
+
+        XCTAssertNil(defaults.data(forKey: "cursor.a"))
+        let reloaded = MessageStore(suiteName: suiteName)
+        await reloaded.configure(account: "a")
+        let cleared = await reloaded.cursorSnapshot()
+        XCTAssertEqual(cleared.account, "a")
+        XCTAssertEqual(cleared.lastMessageTime, 0)
+        XCTAssertEqual(cleared.lastReconciledTime, 0)
+        XCTAssertTrue(cleared.seenIDs.isEmpty)
+        await reloaded.configure(account: "b")
+        let preserved = await reloaded.cursorSnapshot()
+        XCTAssertEqual(preserved.lastMessageTime, 20)
+    }
+
+    func testOldAccountUpdatesAreRejected() async {
+        let suiteName = "MessageStoreTests.\(UUID().uuidString)"
+        defer { UserDefaults(suiteName: suiteName)?.removePersistentDomain(forName: suiteName) }
+        let store = MessageStore(suiteName: suiteName)
+        await store.configure(account: "b")
+        let result = await store.merge(
+            [sampleMessage(time: 10, sequence: 1, text: "old-account-fixture")],
+            forAccount: "a"
+        )
+        await store.markReconciled(10, forAccount: "a")
+        let cursor = await store.cursorSnapshot()
+        XCTAssertTrue(result.isEmpty)
+        XCTAssertEqual(cursor.lastMessageTime, 0)
+        XCTAssertEqual(cursor.lastReconciledTime, 0)
+    }
+
     private func sampleMessage(time: Int64, sequence: Int64, text: String) -> TimelineMessage {
         TimelineMessage(
             sortSeq: sequence,

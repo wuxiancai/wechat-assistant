@@ -42,7 +42,8 @@ actor MessageStore {
     }
 
     @discardableResult
-    func merge(_ messages: [TimelineMessage]) -> [TimelineMessage] {
+    func merge(_ messages: [TimelineMessage], forAccount account: String? = nil) -> [TimelineMessage] {
+        guard account == nil || cursor.account == account else { return [] }
         var fresh: [TimelineMessage] = []
         for message in messages {
             guard !seen.contains(message.id) else {
@@ -69,7 +70,8 @@ actor MessageStore {
         return fresh.sorted(by: Self.order)
     }
 
-    func markReconciled(_ timestamp: Int64) {
+    func markReconciled(_ timestamp: Int64, forAccount account: String? = nil) {
+        guard account == nil || cursor.account == account else { return }
         cursor.lastReconciledTime = max(cursor.lastReconciledTime, timestamp)
         persist()
     }
@@ -79,10 +81,14 @@ actor MessageStore {
     }
 
     func clear() {
+        let account = cursor.account
+        if !account.isEmpty {
+            defaults.removeObject(forKey: "cursor.\(account)")
+        }
         cursor = .empty
+        cursor.account = account
         seen.removeAll()
         messagesByID.removeAll()
-        persist()
     }
 
     private func trimSeen() {

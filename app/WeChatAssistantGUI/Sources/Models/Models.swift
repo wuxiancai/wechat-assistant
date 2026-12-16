@@ -312,6 +312,35 @@ struct MessageFilter: Sendable {
     }
 }
 
+enum MessagePresentation {
+    static func newestFirst(_ messages: [TimelineMessage]) -> [TimelineMessage] {
+        messages.sorted { lhs, rhs in
+            if lhs.createTime != rhs.createTime { return lhs.createTime > rhs.createTime }
+            if lhs.sortSeq != rhs.sortSeq { return lhs.sortSeq > rhs.sortSeq }
+            return lhs.id > rhs.id
+        }
+    }
+
+    static func matchRanges(in text: String, query: String) -> [Range<String.Index>] {
+        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return [] }
+        var ranges: [Range<String.Index>] = []
+        var next = text.startIndex
+        while next < text.endIndex,
+              let match = text.range(
+                of: query,
+                options: .caseInsensitive,
+                range: next..<text.endIndex,
+                locale: .current
+              ),
+              !match.isEmpty {
+            ranges.append(match)
+            next = match.upperBound
+        }
+        return ranges
+    }
+}
+
 enum ConnectionState: Equatable, Sendable {
     case checking
     case connecting
@@ -323,8 +352,8 @@ enum ConnectionState: Equatable, Sendable {
     var title: String {
         switch self {
         case .checking: "检查中"
-        case .connecting: "连接中"
-        case .connected: "已连接"
+        case .connecting: "等待实时连接确认"
+        case .connected: "实时连接已确认"
         case .reconnecting(let seconds): "\(seconds) 秒后重连"
         case .notReady: "未就绪"
         case .unavailable: "服务不可用"

@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 @MainActor
@@ -13,8 +14,16 @@ final class AppViewModel: ObservableObject {
     @Published var selectedMessage: TimelineMessage?
     @Published var showInspector = false
     @Published var showSetup = false
-    @Published var searchText = ""
-    @Published var isRemoteSearchActive = false
+    @Published var searchText = "" {
+        didSet {
+            guard searchText != oldValue else { return }
+            searchRequestID = UUID()
+            if isRemoteSearchActive {
+                clearSearchResults()
+            }
+        }
+    }
+    @Published private(set) var completedSearchQuery: String?
     @Published var errorMessage: String?
 
     let setup: SetupCoordinator
@@ -26,6 +35,14 @@ final class AppViewModel: ObservableObject {
     private var sseTask: Task<Void, Never>?
     private var started = false
     private var hasLoadedInitialData = false
+    private var isCheckingSetup = false
+    private var presentationID = UUID()
+    private var searchRequestID = UUID()
+
+    private struct PresentationScope {
+        let id: UUID
+        let accountID: String
+    }
 
     init() {
         let backend = BackendManager()
@@ -55,8 +72,22 @@ final class AppViewModel: ObservableObject {
         sseTask?.cancel()
     }
 
+    var isRemoteSearchActive: Bool {
+        completedSearchQuery != nil
+    }
+
+    var displayedSearchQuery: String {
+        completedSearchQuery ?? filter.localQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     var displayedMessages: [TimelineMessage] {
-        filter.apply(to: isRemoteSearchActive ? remoteSearchResults : messages)
+        var displayFilter = filter
+        if isRemoteSearchActive {
+            // Search results are already matched; the display preview may omit the matching text.
+            displayFilter.localQuery = ""
+        }
+        let source = isRemoteSearchActive ? remoteSearchResults : messages
+        return MessagePresentation.newestFirst(displayFilter.apply(to: source))
     }
 
     var talkers: [(id: String, name: String)] {
@@ -76,57 +107,69 @@ final class AppViewModel: ObservableObject {
     }
 
     func start() async {
-        guard !started else {
-            return
-        }
+        guard !started else { return }
         started = true
-        connectionState = .checking
-        await setup.runChecks()
-        showSetup = !setup.completed
-        guard setup.completed else {
-            connectionState = .notReady
-            return
-        }
-        currentAccount = setup.account
-        if let account = setup.account {
-            await store.configure(account: account.wxid)
-        }
-        await loadInitialTimeline()
-        startSSE()
+        await recheckSetup()
     }
 
     func recheckSetup() async {
+        guard !isCheckingSetup else { return }
+        isCheckingSetup = true
+        defer { isCheckingSetup = false }
+
+        let previousAccountID = currentAccount?.wxid
+        presentationID = UUID()
+        stop()
+        currentAccount = nil
+        clearSearch()
+        isRefreshing = false
+        errorMessage = nil
         connectionState = .checking
+
         await setup.runChecks()
-        showSetup = !setup.completed
-        if setup.completed {
-            currentAccount = setup.account
-            if let account = setup.account {
-                await store.configure(account: account.wxid)
-            }
-            await loadInitialTimeline()
-            startSSE()
-        } else {
+        guard setup.completed, let account = setup.account, !account.wxid.isEmpty else {
+            resetAccountPresentation()
+            await store.configure(account: "")
+            showSetup = true
             connectionState = .notReady
+            return
+        }
+
+        if previousAccountID != account.wxid {
+            resetAccountPresentation()
+        }
+        await store.configure(account: account.wxid)
+        currentAccount = account
+        showSetup = false
+        let scope = PresentationScope(id: presentationID, accountID: account.wxid)
+        await loadInitialTimeline(in: scope)
+        if accepts(scope) {
+            startSSE(in: scope)
         }
     }
 
     func refresh() async {
-        guard setup.completed else {
+        guard !isCheckingSetup, setup.completed, let scope = activeScope else {
             showSetup = true
             return
         }
+        guard !isRefreshing else { return }
         isRefreshing = true
-        defer { isRefreshing = false }
-        await catchUp(showErrors: true)
+        defer {
+            if presentationID == scope.id { isRefreshing = false }
+        }
+        await catchUp(showErrors: true, in: scope)
     }
 
     func submitSearch() async {
+        guard !isCheckingSetup, setup.completed, let scope = activeScope else { return }
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else {
             clearSearch()
             return
         }
+        let requestID = UUID()
+        searchRequestID = requestID
         do {
             let now = Int64(Date().timeIntervalSince1970)
             let response = try await apiClient.search(
@@ -135,19 +178,32 @@ final class AppViewModel: ObservableObject {
                 until: now,
                 limit: 100
             )
+            guard accepts(scope), searchRequestID == requestID else { return }
             remoteSearchResults = response.items.map(\.timelineMessage)
-            isRemoteSearchActive = true
+            completedSearchQuery = query
+            selectedMessage = nil
+            showInspector = false
             errorMessage = nil
+        } catch is CancellationError {
+            return
         } catch {
-            errorMessage = error.localizedDescription
+            guard accepts(scope), searchRequestID == requestID else { return }
+            errorMessage = safeErrorDescription(error)
         }
     }
 
     func clearSearch() {
+        searchRequestID = UUID()
         searchText = ""
         filter.localQuery = ""
+        clearSearchResults()
+    }
+
+    private func clearSearchResults() {
         remoteSearchResults = []
-        isRemoteSearchActive = false
+        completedSearchQuery = nil
+        selectedMessage = nil
+        showInspector = false
     }
 
     func resetFilters() {
@@ -156,7 +212,13 @@ final class AppViewModel: ObservableObject {
     }
 
     func select(_ message: TimelineMessage) {
-        selectedMessage = message
+        guard
+            !isCheckingSetup,
+            let scope = activeScope,
+            accepts(scope),
+            let visibleMessage = displayedMessages.first(where: { $0.id == message.id })
+        else { return }
+        selectedMessage = visibleMessage
         showInspector = true
     }
 
@@ -173,23 +235,59 @@ final class AppViewModel: ObservableObject {
         sseTask = nil
     }
 
-    private func loadInitialTimeline() async {
+    private var activeScope: PresentationScope? {
+        currentAccount.map { PresentationScope(id: presentationID, accountID: $0.wxid) }
+    }
+
+    private func accepts(_ scope: PresentationScope) -> Bool {
+        !Task.isCancelled && presentationID == scope.id && currentAccount?.wxid == scope.accountID
+    }
+
+    private func resetAccountPresentation() {
+        messages = []
+        unreadCount = 0
+        lastSyncDate = nil
+        hasLoadedInitialData = false
+        resetFilters()
+    }
+
+    private func safeErrorDescription(_ error: Error) -> String {
+        (error as? APIClientError)?.errorDescription ?? "本机服务请求失败。"
+    }
+
+    private func showMessages(_ updates: [TimelineMessage], in scope: PresentationScope) async -> [TimelineMessage] {
+        guard accepts(scope) else { return [] }
+        let fresh = await store.merge(updates, forAccount: scope.accountID)
+        guard accepts(scope), !fresh.isEmpty else { return [] }
+        let visible = await store.allMessages()
+        guard accepts(scope) else { return [] }
+        messages = visible
+        return fresh
+    }
+
+    private func loadInitialTimeline(in scope: PresentationScope) async {
         let now = Int64(Date().timeIntervalSince1970)
         let since = now - 86_400
-        await loadTimeline(since: since, until: now, maximumPages: 10)
+        let succeeded = await loadTimeline(since: since, until: now, maximumPages: 10, in: scope)
+        guard accepts(scope) else { return }
         hasLoadedInitialData = true
-        await store.markReconciled(now)
-        lastSyncDate = Date()
+        await store.markReconciled(now, forAccount: scope.accountID)
+        guard accepts(scope) else { return }
+        if succeeded {
+            lastSyncDate = Date()
+        }
         connectionState = .connecting
     }
 
     private func loadTimeline(
         since: Int64,
         until: Int64,
-        maximumPages: Int
-    ) async {
+        maximumPages: Int,
+        in scope: PresentationScope
+    ) async -> Bool {
         var offset = 0
         for _ in 0..<maximumPages {
+            guard accepts(scope) else { return false }
             do {
                 let page = try await apiClient.timeline(
                     since: since,
@@ -198,23 +296,25 @@ final class AppViewModel: ObservableObject {
                     offset: offset,
                     order: "asc"
                 )
-                let fresh = await store.merge(page.items)
-                if !fresh.isEmpty {
-                    messages = await store.allMessages()
-                }
+                _ = await showMessages(page.items, in: scope)
+                guard accepts(scope) else { return false }
                 if !page.paging.hasMore || page.items.isEmpty {
                     break
                 }
                 offset += page.items.count
             } catch {
-                errorMessage = error.localizedDescription
-                break
+                guard accepts(scope) else { return false }
+                errorMessage = safeErrorDescription(error)
+                return false
             }
         }
+        return true
     }
 
-    private func catchUp(showErrors: Bool) async {
+    private func catchUp(showErrors: Bool, in scope: PresentationScope) async {
+        guard accepts(scope) else { return }
         let cursor = await store.cursorSnapshot()
+        guard accepts(scope) else { return }
         let now = Int64(Date().timeIntervalSince1970)
         let watermark = max(cursor.lastMessageTime, cursor.lastReconciledTime)
         let since = watermark > 0
@@ -222,6 +322,7 @@ final class AppViewModel: ObservableObject {
             : now - 86_400
         var offset = 0
         for _ in 0..<20 {
+            guard accepts(scope) else { return }
             do {
                 let page = try await apiClient.timeline(
                     since: since,
@@ -230,65 +331,77 @@ final class AppViewModel: ObservableObject {
                     offset: offset,
                     order: "asc"
                 )
-                let fresh = await store.merge(page.items)
-                if !fresh.isEmpty {
-                    messages = await store.allMessages()
-                    if hasLoadedInitialData {
-                        unreadCount += fresh.filter { $0.direction == .incoming }.count
-                    }
+                let fresh = await showMessages(page.items, in: scope)
+                guard accepts(scope) else { return }
+                if hasLoadedInitialData {
+                    unreadCount += fresh.filter { $0.direction == .incoming }.count
                 }
                 if !page.paging.hasMore || page.items.isEmpty {
                     break
                 }
                 offset += page.items.count
             } catch {
+                guard accepts(scope) else { return }
+                let description = safeErrorDescription(error)
                 if showErrors {
-                    errorMessage = error.localizedDescription
+                    errorMessage = description
                 }
-                connectionState = .unavailable(error.localizedDescription)
                 return
             }
         }
-        await store.markReconciled(now)
+        guard accepts(scope) else { return }
+        await store.markReconciled(now, forAccount: scope.accountID)
+        guard accepts(scope) else { return }
         lastSyncDate = Date()
         errorMessage = nil
     }
 
-    private func startSSE() {
+    private func confirmLiveConnection() {
+        if connectionState != .connected {
+            connectionState = .connected
+        }
+    }
+
+    private func startSSE(in scope: PresentationScope) {
         sseTask?.cancel()
         sseTask = Task { [weak self] in
             guard let self else {
                 return
             }
             var attempt = 0
-            while !Task.isCancelled {
+            while accepts(scope) {
                 do {
                     connectionState = attempt == 0 ? .connecting : .reconnecting(
                         seconds: ReconnectPolicy.delay(forAttempt: attempt)
                     )
-                    await catchUp(showErrors: false)
-                    connectionState = .connected
+                    await catchUp(showErrors: false, in: scope)
+                    guard accepts(scope) else { return }
                     attempt = 0
                     for try await event in await sseClient.events() {
-                        try Task.checkCancellation()
+                        guard accepts(scope) else { return }
                         switch event {
                         case .message(let payload):
-                            let fresh = await store.merge(payload.messages)
+                            confirmLiveConnection()
+                            let fresh = await showMessages(payload.messages, in: scope)
+                            guard accepts(scope) else { return }
                             if !fresh.isEmpty {
-                                messages = await store.allMessages()
                                 unreadCount += fresh.filter { $0.direction == .incoming }.count
                                 lastSyncDate = Date()
                             }
                         case .heartbeat:
-                            await catchUp(showErrors: false)
-                        case .session, .unknown:
+                            confirmLiveConnection()
+                            await catchUp(showErrors: false, in: scope)
+                        case .session:
+                            confirmLiveConnection()
+                        case .unknown:
                             break
                         }
                     }
-                    throw APIClientError.transport("SSE 连接结束")
+                    throw APIClientError.transport
                 } catch is CancellationError {
                     return
                 } catch {
+                    guard accepts(scope) else { return }
                     attempt += 1
                     let delay = ReconnectPolicy.delay(forAttempt: attempt - 1)
                     connectionState = .reconnecting(seconds: delay)

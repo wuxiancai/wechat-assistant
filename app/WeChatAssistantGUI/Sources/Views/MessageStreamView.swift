@@ -2,15 +2,19 @@ import SwiftUI
 
 struct MessageStreamView: View {
     @ObservedObject var model: AppViewModel
+    private static let topID = "message-list-top"
 
     var body: some View {
+        let messages = model.displayedMessages
+        let query = model.displayedSearchQuery
+        let isSearching = !query.isEmpty
         Group {
-            if model.displayedMessages.isEmpty {
+            if messages.isEmpty {
                 ContentUnavailableView(
-                    model.isRemoteSearchActive ? "没有搜索结果" : "暂无消息",
-                    systemImage: model.isRemoteSearchActive ? "magnifyingglass" : "tray",
+                    isSearching ? "没有搜索结果" : "暂无消息",
+                    systemImage: isSearching ? "magnifyingglass" : "tray",
                     description: Text(
-                        model.isRemoteSearchActive
+                        isSearching
                             ? "尝试更短的关键词或清空筛选。"
                             : "收到的新消息会实时显示在这里。"
                     )
@@ -19,10 +23,15 @@ struct MessageStreamView: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(spacing: 0) {
-                            ForEach(model.displayedMessages) { message in
+                            Color.clear
+                                .frame(height: 0)
+                                .accessibilityHidden(true)
+                                .id(Self.topID)
+                            ForEach(messages) { message in
                                 MessageRowView(
                                     message: message,
-                                    selected: model.selectedMessage?.id == message.id
+                                    selected: model.selectedMessage?.id == message.id,
+                                    searchQuery: query
                                 )
                                 .id(message.id)
                                 .contentShape(Rectangle())
@@ -34,12 +43,11 @@ struct MessageStreamView: View {
                             }
                         }
                     }
-                    .onChange(of: model.displayedMessages.count) {
-                        if let last = model.displayedMessages.last {
-                            withAnimation(.easeOut(duration: 0.15)) {
-                                proxy.scrollTo(last.id, anchor: .bottom)
-                            }
-                        }
+                    .onChange(of: query) {
+                        proxy.scrollTo(Self.topID, anchor: .top)
+                    }
+                    .onChange(of: model.isRemoteSearchActive) {
+                        proxy.scrollTo(Self.topID, anchor: .top)
                     }
                 }
             }
@@ -51,13 +59,14 @@ struct MessageStreamView: View {
 struct MessageRowView: View {
     let message: TimelineMessage
     let selected: Bool
+    let searchQuery: String
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             avatar
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
-                    Text(headerTitle)
+                    Text(highlighted(headerTitle))
                         .font(.callout.weight(.semibold))
                         .lineLimit(1)
                     Image(systemName: message.systemImage)
@@ -69,7 +78,7 @@ struct MessageRowView: View {
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
-                Text(message.snippet)
+                Text(highlighted(message.snippet))
                     .font(.body)
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(.leading)
@@ -79,11 +88,26 @@ struct MessageRowView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(selected ? Color.accentColor.opacity(0.12) : Color.clear)
+        .background(rowBackground)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(
-            "\(headerTitle)，\(message.readableType)，\(formattedTime)，\(message.snippet)"
+            "\(searchQuery.isEmpty ? "" : "搜索匹配，")\(headerTitle)，\(message.readableType)，\(formattedTime)，\(message.snippet)"
         )
+    }
+
+    private var rowBackground: Color {
+        if selected { return .accentColor.opacity(0.12) }
+        return searchQuery.isEmpty ? .clear : .yellow.opacity(0.16)
+    }
+
+    private func highlighted(_ text: String) -> AttributedString {
+        var result = AttributedString(text)
+        for match in MessagePresentation.matchRanges(in: text, query: searchQuery) {
+            if let range = Range(match, in: result) {
+                result[range].backgroundColor = .yellow.opacity(0.55)
+            }
+        }
+        return result
     }
 
     private var avatar: some View {

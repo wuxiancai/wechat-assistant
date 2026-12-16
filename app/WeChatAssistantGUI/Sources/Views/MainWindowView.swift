@@ -7,7 +7,11 @@ struct MainWindowView: View {
         VStack(spacing: 0) {
             header
             Divider()
-            if model.setup.completed {
+            if model.connectionState == .checking {
+                Spacer()
+                ProgressView("正在检查账号…")
+                Spacer()
+            } else if model.setup.completed, model.currentAccount != nil {
                 FilterBarView(model: model)
                 Divider()
                 messageArea
@@ -26,7 +30,7 @@ struct MainWindowView: View {
                     Label("刷新", systemImage: "arrow.clockwise")
                 }
                 .help("刷新消息")
-                .disabled(!model.setup.completed || model.isRefreshing)
+                .disabled(model.currentAccount == nil || model.isRefreshing)
 
                 Button {
                     model.showInspector.toggle()
@@ -59,9 +63,10 @@ struct MainWindowView: View {
             Spacer()
             VStack(alignment: .trailing, spacing: 3) {
                 ConnectionStatusView(state: model.connectionState)
-                Text("最后同步：\(model.lastSyncText)")
+                Text("最近成功同步：\(model.lastSyncText)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .help("显示最近一次成功完成同步请求或收到新消息的时间，不是时钟。")
             }
         }
         .padding(.horizontal, 16)

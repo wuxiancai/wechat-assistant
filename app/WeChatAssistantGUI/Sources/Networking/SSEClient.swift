@@ -96,6 +96,7 @@ enum ReconnectPolicy {
 actor SSEClient {
     private let url: URL
     private let session: URLSession
+    private let redirectPolicy = RejectHTTPRedirects()
 
     init(
         baseURL: URL = APIClient.defaultBaseURL,
@@ -117,15 +118,18 @@ actor SSEClient {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
+                    guard LocalHTTPPolicy.permits(url) else {
+                        throw APIClientError.invalidURL
+                    }
                     var request = URLRequest(url: url)
                     request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
                     request.timeoutInterval = 90
-                    let (bytes, response) = try await session.bytes(for: request)
+                    let (bytes, response) = try await session.bytes(for: request, delegate: redirectPolicy)
                     guard let http = response as? HTTPURLResponse else {
-                        throw APIClientError.transport("没有 HTTP 响应")
+                        throw APIClientError.transport
                     }
                     guard (200..<300).contains(http.statusCode) else {
-                        throw APIClientError.statusCode(http.statusCode, "SSE 连接失败")
+                        throw APIClientError.statusCode(http.statusCode)
                     }
                     var parser = SSEParser()
                     for try await line in bytes.lines {
@@ -134,11 +138,15 @@ actor SSEClient {
                             continuation.yield(event)
                         }
                     }
-                    continuation.finish(throwing: APIClientError.transport("SSE 连接结束"))
+                    continuation.finish(throwing: APIClientError.transport)
                 } catch is CancellationError {
                     continuation.finish()
                 } catch {
-                    continuation.finish(throwing: error)
+                    if Task.isCancelled {
+                        continuation.finish()
+                    } else {
+                        continuation.finish(throwing: error as? APIClientError ?? .transport)
+                    }
                 }
             }
             continuation.onTermination = { _ in

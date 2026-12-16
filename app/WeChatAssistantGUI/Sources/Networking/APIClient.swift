@@ -2,21 +2,40 @@ import Foundation
 
 enum APIClientError: LocalizedError {
     case invalidURL
-    case transport(String)
-    case statusCode(Int, String)
-    case decoding(String)
+    case transport
+    case statusCode(Int)
+    case decoding
 
     var errorDescription: String? {
         switch self {
         case .invalidURL:
-            "本机服务地址无效。"
-        case .transport(let message):
-            "无法连接本机服务：\(message)"
-        case .statusCode(let code, let detail):
-            "本机服务返回 HTTP \(code)：\(detail)"
-        case .decoding(let message):
-            "本机服务数据格式无效：\(message)"
+            "仅可连接微信助手的本机服务。"
+        case .transport:
+            "无法连接本机服务。"
+        case .statusCode(let code):
+            "本机服务返回 HTTP \(code)。"
+        case .decoding:
+            "本机服务返回的数据格式无效。"
         }
+    }
+}
+
+enum LocalHTTPPolicy {
+    static func permits(_ url: URL) -> Bool {
+        url.scheme == "http" && url.host == "127.0.0.1" && url.port == 9100
+            && url.user == nil && url.password == nil
+    }
+}
+
+final class RejectHTTPRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
     }
 }
 
@@ -26,6 +45,7 @@ actor APIClient {
     private let baseURL: URL
     private let session: URLSession
     private let decoder: JSONDecoder
+    private let redirectPolicy = RejectHTTPRedirects()
 
     init(
         baseURL: URL = APIClient.defaultBaseURL,
@@ -106,7 +126,7 @@ actor APIClient {
         do {
             return try JSONDecoder().decode(type, from: data)
         } catch {
-            throw APIClientError.decoding(error.localizedDescription)
+            throw APIClientError.decoding
         }
     }
 
@@ -121,7 +141,7 @@ actor APIClient {
             throw APIClientError.invalidURL
         }
         components.queryItems = query.isEmpty ? nil : query
-        guard let url = components.url else {
+        guard let url = components.url, LocalHTTPPolicy.permits(url) else {
             throw APIClientError.invalidURL
         }
 
@@ -132,21 +152,23 @@ actor APIClient {
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await session.data(for: request)
+            (data, response) = try await session.data(for: request, delegate: redirectPolicy)
+        } catch is CancellationError {
+            throw CancellationError()
         } catch {
-            throw APIClientError.transport(error.localizedDescription)
+            if Task.isCancelled { throw CancellationError() }
+            throw APIClientError.transport
         }
         guard let http = response as? HTTPURLResponse else {
-            throw APIClientError.transport("没有 HTTP 响应")
+            throw APIClientError.transport
         }
         guard (200..<300).contains(http.statusCode) else {
-            let detail = String(data: data, encoding: .utf8) ?? ""
-            throw APIClientError.statusCode(http.statusCode, detail)
+            throw APIClientError.statusCode(http.statusCode)
         }
         do {
             return try decoder.decode(T.self, from: data)
         } catch {
-            throw APIClientError.decoding(error.localizedDescription)
+            throw APIClientError.decoding
         }
     }
 }

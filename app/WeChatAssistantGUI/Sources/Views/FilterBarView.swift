@@ -57,7 +57,7 @@ struct FilterBarView: View {
                     Task { await model.submitSearch() }
                 }
 
-            if model.isRemoteSearchActive {
+            if !model.searchText.isEmpty || model.isRemoteSearchActive {
                 Button {
                     model.clearSearch()
                 } label: {
