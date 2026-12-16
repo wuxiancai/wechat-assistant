@@ -76,7 +76,21 @@ GET /api/v1/timeline
 GET /api/v1/search
 ```
 
-至少使用 `q`、`limit`、`offset`、`since`、`until`、`chat_type` 和 `order`。
+参数：
+
+| 参数 | 说明 |
+| --- | --- |
+| `q` | 必填搜索关键词 |
+| `limit` / `offset` | 分页 |
+| `since` / `until` | 时间范围 |
+| `chat_type` | `private` 或 `group` |
+| `in` | 指定会话名称、wxid 或群聊 ID |
+| `from` | 指定发送者名称或 wxid |
+| `from_me` | `1` 仅本人发送，`0` 排除本人发送 |
+| `order` | `asc` 或 `desc` |
+| `count_by` | `talker`，按会话汇总命中数 |
+
+`from` 与 `from_me=1` 不能同时使用。
 
 ## SSE
 

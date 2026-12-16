@@ -99,13 +99,44 @@ actor APIClient {
         until: Int64? = nil,
         limit: Int = 100,
         offset: Int = 0,
-        chatType: String? = nil
+        chatType: String? = nil,
+        inChat: String? = nil,
+        fromSender: String? = nil,
+        fromMe: Bool? = nil,
+        order: String = "desc"
     ) async throws -> SearchEnvelope {
+        let items = Self.searchQueryItems(
+            query: query,
+            since: since,
+            until: until,
+            limit: limit,
+            offset: offset,
+            chatType: chatType,
+            inChat: inChat,
+            fromSender: fromSender,
+            fromMe: fromMe,
+            order: order
+        )
+        return try await request(path: "/api/v1/search", query: items)
+    }
+
+    nonisolated static func searchQueryItems(
+        query: String,
+        since: Int64? = nil,
+        until: Int64? = nil,
+        limit: Int = 100,
+        offset: Int = 0,
+        chatType: String? = nil,
+        inChat: String? = nil,
+        fromSender: String? = nil,
+        fromMe: Bool? = nil,
+        order: String = "desc"
+    ) -> [URLQueryItem] {
         var items = [
             URLQueryItem(name: "q", value: query),
             URLQueryItem(name: "limit", value: String(limit)),
             URLQueryItem(name: "offset", value: String(offset)),
-            URLQueryItem(name: "order", value: "desc"),
+            URLQueryItem(name: "order", value: order),
         ]
         if let since {
             items.append(URLQueryItem(name: "since", value: String(since)))
@@ -116,7 +147,19 @@ actor APIClient {
         if let chatType {
             items.append(URLQueryItem(name: "chat_type", value: chatType))
         }
-        return try await request(path: "/api/v1/search", query: items)
+        if let inChat = inChat?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !inChat.isEmpty {
+            items.append(URLQueryItem(name: "in", value: inChat))
+        }
+        if let fromMe {
+            items.append(URLQueryItem(name: "from_me", value: fromMe ? "1" : "0"))
+        }
+        if fromMe != true,
+           let fromSender = fromSender?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !fromSender.isEmpty {
+            items.append(URLQueryItem(name: "from", value: fromSender))
+        }
+        return items
     }
 
     nonisolated static func decode<T: Decodable>(

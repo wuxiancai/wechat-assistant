@@ -219,6 +219,10 @@ enum ChatScope: String, CaseIterable, Identifiable {
         case .group: "群聊"
         }
     }
+
+    var searchValue: String? {
+        self == .all ? nil : rawValue
+    }
 }
 
 enum MessageTypeFilter: String, CaseIterable, Identifiable {
@@ -272,7 +276,113 @@ enum MessageTypeFilter: String, CaseIterable, Identifiable {
     }
 }
 
-struct MessageFilter: Sendable {
+enum SearchDirection: String, CaseIterable, Identifiable, Sendable {
+    case all
+    case incoming
+    case outgoing
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .all: "全部方向"
+        case .incoming: "对方发送"
+        case .outgoing: "我发送"
+        }
+    }
+
+    var fromMe: Bool? {
+        switch self {
+        case .all: nil
+        case .incoming: false
+        case .outgoing: true
+        }
+    }
+}
+
+enum SearchTimeRange: String, CaseIterable, Identifiable, Sendable {
+    case any
+    case day
+    case week
+    case month
+    case quarter
+    case year
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .any: "不限时间"
+        case .day: "最近 24 小时"
+        case .week: "最近 7 天"
+        case .month: "最近 30 天"
+        case .quarter: "最近 90 天"
+        case .year: "最近 1 年"
+        }
+    }
+
+    func since(now: Int64) -> Int64? {
+        let seconds: Int64
+        switch self {
+        case .any:
+            return nil
+        case .day:
+            seconds = 86_400
+        case .week:
+            seconds = 7 * 86_400
+        case .month:
+            seconds = 30 * 86_400
+        case .quarter:
+            seconds = 90 * 86_400
+        case .year:
+            seconds = 365 * 86_400
+        }
+        return max(0, now - seconds)
+    }
+}
+
+enum SearchSortOrder: String, CaseIterable, Identifiable, Sendable {
+    case newest
+    case oldest
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .newest: "最新优先"
+        case .oldest: "最早优先"
+        }
+    }
+
+    var apiValue: String {
+        switch self {
+        case .newest: "desc"
+        case .oldest: "asc"
+        }
+    }
+}
+
+struct SearchCriteria: Equatable, Sendable {
+    var sender: String = ""
+    var direction: SearchDirection = .all
+    var timeRange: SearchTimeRange = .month
+    var order: SearchSortOrder = .newest
+
+    var trimmedSender: String {
+        sender.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var activeConditionCount: Int {
+        var count = 0
+        if !trimmedSender.isEmpty { count += 1 }
+        if direction != .all { count += 1 }
+        if timeRange != .month { count += 1 }
+        if order != .newest { count += 1 }
+        return count
+    }
+}
+
+struct MessageFilter: Equatable, Sendable {
     var scope: ChatScope = .all
     var type: MessageTypeFilter = .all
     var talker: String?

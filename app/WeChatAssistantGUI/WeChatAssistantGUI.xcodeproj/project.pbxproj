@@ -10,6 +10,7 @@
 		0ED24B099B0337ADDC41696A /* DecodingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A0BD6A2FA856B236A8F01A9 /* DecodingTests.swift */; };
 		1EECB8E52F808C3B424DC96D /* MessageStreamView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B5D67F9BA2C11473CCDDCA2 /* MessageStreamView.swift */; };
 		26CC3B12D842F73E7877237C /* WeChatAssistantGUIApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84D88B5EFB7E45A098663F5C /* WeChatAssistantGUIApp.swift */; };
+		29C0811BBA48B41B34650559 /* SearchCriteriaView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5EB77F49E38ED3E7F132C70 /* SearchCriteriaView.swift */; };
 		2B5BD7C445400008C8D833F3 /* MessageStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4B15ED588269994063832FF /* MessageStore.swift */; };
 		2FACC0EA48A5E284300FB947 /* SSEClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5ED8BAA83397C0D8A39BD1B6 /* SSEClient.swift */; };
 		3146E5D22FA1121F9306DDF3 /* MainWindowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4C2CF1B5A34047E26011230 /* MainWindowView.swift */; };
@@ -65,6 +66,7 @@
 		EB432FE5E1DB8FB8AC53E445 /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
 		EC4A46ADA8FF47D0041CE5C0 /* FilterBarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterBarView.swift; sourceTree = "<group>"; };
 		F4B15ED588269994063832FF /* MessageStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageStore.swift; sourceTree = "<group>"; };
+		F5EB77F49E38ED3E7F132C70 /* SearchCriteriaView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchCriteriaView.swift; sourceTree = "<group>"; };
 		FBB53DB08A976E0385B29122 /* wx-cli */ = {isa = PBXFileReference; path = "wx-cli"; sourceTree = "<group>"; };
 		FC061D37A7BDB536E6465872 /* LICENSE */ = {isa = PBXFileReference; path = LICENSE; sourceTree = "<group>"; };
 		FF6CB307ADF2A96FD71E5C65 /* SetupWizardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupWizardView.swift; sourceTree = "<group>"; };
@@ -103,6 +105,7 @@
 				2276CB0312F2D52A4DF4D731 /* MessageInspectorView.swift */,
 				0B5D67F9BA2C11473CCDDCA2 /* MessageStreamView.swift */,
 				C48EA40283C6A9A5150662F4 /* RootView.swift */,
+				F5EB77F49E38ED3E7F132C70 /* SearchCriteriaView.swift */,
 				FF6CB307ADF2A96FD71E5C65 /* SetupWizardView.swift */,
 			);
 			path = Views;
@@ -310,6 +313,7 @@
 				DDADAC696CCC80CAAA0ECD6C /* Models.swift in Sources */,
 				53F12C625C520FD8EEB94ED5 /* RootView.swift in Sources */,
 				2FACC0EA48A5E284300FB947 /* SSEClient.swift in Sources */,
+				29C0811BBA48B41B34650559 /* SearchCriteriaView.swift in Sources */,
 				C776D991C6F3428A6D1B2304 /* SetupCoordinator.swift in Sources */,
 				41DBE8CD74A48FB30AAD42F5 /* SetupWizardView.swift in Sources */,
 				26CC3B12D842F73E7877237C /* WeChatAssistantGUIApp.swift in Sources */,

@@ -2,79 +2,117 @@ import SwiftUI
 
 struct FilterBarView: View {
     @ObservedObject var model: AppViewModel
+    @State private var showingSearchCriteria = false
 
     var body: some View {
-        HStack(spacing: 10) {
-            Picker("会话范围", selection: $model.filter.scope) {
-                ForEach(ChatScope.allCases) { scope in
-                    Text(scope.title).tag(scope)
-                }
-            }
-            .pickerStyle(.segmented)
-            .frame(width: 210)
-            .help("筛选全部、私聊或群聊")
-
-            Menu {
-                Picker("消息类型", selection: $model.filter.type) {
-                    ForEach(MessageTypeFilter.allCases) { type in
-                        Text(type.title).tag(type)
+        VStack(spacing: 8) {
+            HStack(spacing: 10) {
+                Picker("会话范围", selection: $model.filter.scope) {
+                    ForEach(ChatScope.allCases) { scope in
+                        Text(scope.title).tag(scope)
                     }
                 }
-            } label: {
-                Label(model.filter.type.title, systemImage: "line.3.horizontal.decrease.circle")
-            }
-            .menuStyle(.borderlessButton)
-            .frame(width: 125)
+                .pickerStyle(.segmented)
+                .frame(width: 210)
+                .help("筛选全部、私聊或群聊")
 
-            Menu {
-                Button("全部会话") {
-                    model.filter.talker = nil
-                }
-                Divider()
-                ForEach(model.talkers, id: \.id) { talker in
-                    Button(talker.name) {
-                        model.filter.talker = talker.id
+                Menu {
+                    Picker("消息类型", selection: $model.filter.type) {
+                        ForEach(MessageTypeFilter.allCases) { type in
+                            Text(type.title).tag(type)
+                        }
                     }
+                } label: {
+                    Label(model.filter.type.title, systemImage: "line.3.horizontal.decrease.circle")
                 }
-            } label: {
-                Label(selectedTalkerTitle, systemImage: "bubble.left.and.bubble.right")
-            }
-            .menuStyle(.borderlessButton)
-            .frame(width: 135)
+                .menuStyle(.borderlessButton)
+                .frame(width: 125)
 
-            TextField(
-                "搜索已加载消息",
-                text: Binding(
-                    get: { model.searchText },
-                    set: {
-                        model.searchText = $0
-                        model.filter.localQuery = $0
+                Menu {
+                    Button("全部会话") {
+                        model.filter.talker = nil
                     }
+                    Divider()
+                    ForEach(model.talkers, id: \.id) { talker in
+                        Button(talker.name) {
+                            model.filter.talker = talker.id
+                        }
+                    }
+                } label: {
+                    Label(selectedTalkerTitle, systemImage: "bubble.left.and.bubble.right")
+                }
+                .menuStyle(.borderlessButton)
+                .frame(width: 135)
+
+                Spacer()
+
+                Button {
+                    model.resetFilters()
+                } label: {
+                    Label("清空筛选", systemImage: "arrow.counterclockwise")
+                }
+                .help("清空全部筛选和搜索条件")
+            }
+
+            HStack(spacing: 8) {
+                Button {
+                    showingSearchCriteria.toggle()
+                } label: {
+                    Label(
+                        model.activeSearchConditionCount == 0
+                            ? "搜索条件"
+                            : "搜索条件 \(model.activeSearchConditionCount)",
+                        systemImage: "slider.horizontal.3"
+                    )
+                }
+                .buttonStyle(.bordered)
+                .help("设置搜索范围的多个条件")
+                .popover(isPresented: $showingSearchCriteria, arrowEdge: .top) {
+                    SearchCriteriaView(
+                        criteria: $model.searchCriteria,
+                        scope: $model.filter.scope,
+                        messageType: $model.filter.type,
+                        talker: $model.filter.talker,
+                        talkers: model.talkers,
+                        onReset: model.resetSearchCriteria
+                    )
+                }
+
+                TextField(
+                    "输入关键词",
+                    text: Binding(
+                        get: { model.searchText },
+                        set: {
+                            model.searchText = $0
+                            model.filter.localQuery = $0
+                        }
+                    )
                 )
-            )
                 .textFieldStyle(.roundedBorder)
                 .onSubmit {
                     Task { await model.submitSearch() }
                 }
 
-            if !model.searchText.isEmpty || model.isRemoteSearchActive {
                 Button {
-                    model.clearSearch()
+                    Task { await model.submitSearch() }
                 } label: {
-                    Label("清除搜索", systemImage: "xmark.circle")
+                    Label("搜索消息", systemImage: "magnifyingglass")
                 }
-                .help("恢复当前消息流")
-            }
+                .help("按当前关键词和搜索条件搜索")
+                .disabled(model.searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
-            Button {
-                model.resetFilters()
-            } label: {
-                Label("清空筛选", systemImage: "arrow.counterclockwise")
+                if !model.searchText.isEmpty || model.isRemoteSearchActive {
+                    Button {
+                        model.clearSearch()
+                    } label: {
+                        Label("清除搜索", systemImage: "xmark.circle")
+                    }
+                    .help("恢复当前消息流")
+                }
             }
-            .help("清空全部筛选和搜索")
         }
         .padding(.horizontal, 14)
-        .frame(height: 50)
+        .padding(.vertical, 10)
     }
 
     private var selectedTalkerTitle: String {

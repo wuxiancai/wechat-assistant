@@ -100,6 +100,57 @@ final class DecodingTests: XCTestCase {
         XCTAssertTrue(MessagePresentation.matchRanges(in: text, query: "DDR4").isEmpty)
     }
 
+    func testSearchQueryItemsIncludeCustomConditions() {
+        let criteria = SearchCriteria(
+            sender: "Alice",
+            direction: .incoming,
+            timeRange: .week,
+            order: .newest
+        )
+        let now: Int64 = 1_800_000_000
+        let items = APIClient.searchQueryItems(
+            query: "报价",
+            since: criteria.timeRange.since(now: now),
+            until: now,
+            chatType: ChatScope.group.searchValue,
+            inChat: "team@chatroom",
+            fromSender: criteria.trimmedSender,
+            fromMe: criteria.direction.fromMe,
+            order: criteria.order.apiValue
+        )
+        let values = Dictionary(uniqueKeysWithValues: items.map { ($0.name, $0.value) })
+        XCTAssertEqual(values["q"], "报价")
+        XCTAssertEqual(values["chat_type"], "group")
+        XCTAssertEqual(values["in"], "team@chatroom")
+        XCTAssertEqual(values["from"], "Alice")
+        XCTAssertEqual(values["from_me"], "0")
+        XCTAssertEqual(values["since"], String(now - 7 * 86_400))
+        XCTAssertEqual(values["until"], String(now))
+        XCTAssertEqual(values["order"], "desc")
+    }
+
+    func testOutgoingSearchIgnoresSenderAndSetsFromMe() {
+        let items = APIClient.searchQueryItems(
+            query: "合同",
+            fromSender: "Alice",
+            fromMe: true
+        )
+        let names = Set(items.map(\.name))
+        XCTAssertTrue(names.contains("from_me"))
+        XCTAssertFalse(names.contains("from"))
+        XCTAssertEqual(items.first(where: { $0.name == "from_me" })?.value, "1")
+    }
+
+    func testSearchCriteriaDefaultCountAndTimeBounds() {
+        let criteria = SearchCriteria()
+        XCTAssertEqual(criteria.activeConditionCount, 0)
+        XCTAssertNil(SearchTimeRange.any.since(now: 1_800_000_000))
+        XCTAssertEqual(
+            SearchTimeRange.month.since(now: 1_800_000_000),
+            1_800_000_000 - 30 * 86_400
+        )
+    }
+
     func testBackendMetadataMatchesRepositoryPin() throws {
         let testsDirectory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         let versionURL = testsDirectory

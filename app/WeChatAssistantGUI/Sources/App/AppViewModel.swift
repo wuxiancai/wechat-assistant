@@ -10,7 +10,18 @@ final class AppViewModel: ObservableObject {
     @Published private(set) var lastSyncDate: Date?
     @Published private(set) var isRefreshing = false
     @Published private(set) var unreadCount = 0
-    @Published var filter = MessageFilter()
+    @Published var filter = MessageFilter() {
+        didSet {
+            guard filter != oldValue else { return }
+            invalidateRemoteSearch()
+        }
+    }
+    @Published var searchCriteria = SearchCriteria() {
+        didSet {
+            guard searchCriteria != oldValue else { return }
+            invalidateRemoteSearch()
+        }
+    }
     @Published var selectedMessage: TimelineMessage?
     @Published var showInspector = false
     @Published var showSetup = false
@@ -78,6 +89,14 @@ final class AppViewModel: ObservableObject {
 
     var displayedSearchQuery: String {
         completedSearchQuery ?? filter.localQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var activeSearchConditionCount: Int {
+        var count = searchCriteria.activeConditionCount
+        if filter.scope != .all { count += 1 }
+        if filter.type != .all { count += 1 }
+        if filter.talker != nil { count += 1 }
+        return count
     }
 
     var displayedMessages: [TimelineMessage] {
@@ -172,11 +191,17 @@ final class AppViewModel: ObservableObject {
         searchRequestID = requestID
         do {
             let now = Int64(Date().timeIntervalSince1970)
+            let sender = searchCriteria.trimmedSender
             let response = try await apiClient.search(
                 query: query,
-                since: now - 30 * 86_400,
+                since: searchCriteria.timeRange.since(now: now),
                 until: now,
-                limit: 100
+                limit: 100,
+                chatType: filter.scope.searchValue,
+                inChat: filter.talker,
+                fromSender: sender.isEmpty ? nil : sender,
+                fromMe: searchCriteria.direction.fromMe,
+                order: searchCriteria.order.apiValue
             )
             guard accepts(scope), searchRequestID == requestID else { return }
             remoteSearchResults = response.items.map(\.timelineMessage)
@@ -206,9 +231,24 @@ final class AppViewModel: ObservableObject {
         showInspector = false
     }
 
+    private func invalidateRemoteSearch() {
+        searchRequestID = UUID()
+        if isRemoteSearchActive {
+            clearSearchResults()
+        }
+    }
+
     func resetFilters() {
         filter = MessageFilter()
+        searchCriteria = SearchCriteria()
         clearSearch()
+    }
+
+    func resetSearchCriteria() {
+        filter.scope = .all
+        filter.type = .all
+        filter.talker = nil
+        searchCriteria = SearchCriteria()
     }
 
     func select(_ message: TimelineMessage) {
