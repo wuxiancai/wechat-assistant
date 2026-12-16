@@ -474,9 +474,12 @@ def initialize_with_wxkey(root):
         raise KeyStoreError("wxkey 初始化需要本机交互终端。")
     root = Path(root).resolve(strict=True)
     binary = find_wxkey()
-    result = subprocess.run([str(binary), "bootstrap", "--root", str(root)], check=False)
+    env = os.environ.copy()
+    env["WXKEY_NO_ELEVATE"] = "1"
+    env.setdefault("WXKEY_SETUP_TIMEOUT", "90s")
+    result = subprocess.run([str(binary), "setup", "--root", str(root)], env=env, check=False)
     if result.returncode:
-        raise KeyStoreError("wxkey 初始化未完成。")
+        raise KeyStoreError("原版微信进程取钥未完成。未启动影子微信，也未修改微信客户端。")
     config = Path.home() / ".config/wxcli/config.json"
     try:
         data = config.read_bytes()

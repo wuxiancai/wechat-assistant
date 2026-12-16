@@ -131,7 +131,7 @@
 - SQLCipher 4 首页 HMAC 验证，错误、过期和 salt 不匹配的密钥不写入；
 - `wxkit` TSV 的 raw 与 passphrase 两种模式；
 - `wx-cli` JSON 配置和显式 `--key-import wx-cli` Keychain 导入；
-- `--key-init` 调用固定版本 `wxkey bootstrap --root`；
+- `--key-init` 调用固定版本 `wxkey setup --root`，只扫描当前已登录原版微信；
 - `--key-status` 与 `--key-forget`。
 
 **固定工具。** `wxkey` 使用 `606afbb985d511befedd0f696b18e1215cf9116f`，`scripts/build_wxkey.sh` 已在本机成功构建到 `.local-reader/bin/wxkey`。只读 `wxkey doctor` 输出如下摘要：本机微信 4.2.1（270645）正在运行，账号库包含 20 个数据库和 20 个 unique salt；微信为官方 Hardened Runtime；未发现 `~/.config/wxcli/config.json`；SIP 当前处于关闭状态。该输出只证明工具能识别库，不证明取钥成功。SIP 不应为了本项目关闭或继续关闭，恢复系统保护也不属于本项目自动操作。
@@ -147,6 +147,30 @@
 | 跨进程 CLI | 合成加密库导入本项目 Keychain，新 CLI 进程自动取 key 读取 21 条，最后删除测试记录 |
 | 本机覆盖诊断 | 两套库当前均为 `shards=1, covered=0, missing=1`，未发现已有本项目密钥 |
 
-固定入口 `./scripts/verify.sh` 共 26 项测试通过，`pip check` 无依赖冲突。
+固定入口 `./scripts/verify.sh` 共 27 项测试通过，`pip check` 无依赖冲突。
 
-**未执行。** 没有运行 `wxkey bootstrap`，没有退出或重开微信，没有请求管理员密码，没有把 wxkey 凭据写入 Keychain，没有取得真实微信数据库密钥或消息。因此真实 4.2.1 取钥覆盖、真实消息正文、免打扰群、休眠恢复和端到端延迟仍为 `NOT_ASSESSED`。这些需要用户明确运行高影响初始化后再验收。
+**后续实测。** 2026-12-16 11:49 前后执行了原版进程路径，结果见第十一节。该路径未取得密钥，也没有继续使用影子登录。
+
+## 11. 原版进程直接取钥失败与影子登录终止
+
+2026-12-16 11:50:59（上海时间）用户要求实际测试，并明确不接受登录影子微信的账号风控风险。
+
+**原版路径。** 使用当前已登录的 `/Applications/WeChat.app`，执行：
+
+```sh
+WXKEY_NO_ELEVATE=1 WXKEY_SETUP_TIMEOUT=90s \
+  .local-reader/bin/wxkey setup \
+  --root "$HOME/Library/Containers/com.tencent.xinWeChat/Data/Documents/xwechat_files/q1045119113_2ba6"
+```
+
+实际结果：识别原版微信 PID 7314、20 个数据库和 20 个 unique salt；第一轮进程内存扫描即返回 `task_for_pid pid=7314 kr=5`。官方微信为 Hardened Runtime，当前用户不能读取该进程内存。退出码 1，未取得密钥。没有发送消息、修改数据库或修改微信客户端。
+
+**影子路径终止。** 本轮早期曾按上游 `wxkey bootstrap` 进入影子流程。影子微信完成启动后停在扫码登录页，用户明确拒绝登录，原因是可能触发微信账号安全风险。随后执行了：
+
+- 中止 `wxkey`/LLDB 探针及影子微信全部进程；
+- 重新打开原版微信，确认 PID 7314 的主进程和辅助进程恢复；
+- 删除 1.4 GB `WeChat-shadow.app`、336 MB `WeChat-shadow-home` 和 wxkey 临时探针目录；
+- 删除 `r266.wx-mcp.sudo` 管理员凭据；
+- 确认 `~/.config/wxcli/config.json` 不存在，本项目 Keychain 也没有真实密钥记录。
+
+**结论。** 当前官方微信不允许只读扫描原版进程；可行路径要么依赖用户已有的 `wxkit`/`wx-cli` 授权密钥导入，要么接受影子登录风险，要么改用不依赖数据库密钥的可见界面/通知方案。后者不能保证全量、免打扰群补读或实时性。本项目默认拒绝影子登录，真实消息读取仍为 `NOT_ASSESSED`。

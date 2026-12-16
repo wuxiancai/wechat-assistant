@@ -1,3 +1,3 @@
 # 项目交接
 
-2026-12-16 11:40:30（上海时间）当前范围为本地只读消息。已实现独立 `wxkey` 初始化调用、`wxkit` TSV / `wx-cli` JSON 与 Keychain 导入、本项目 Keychain raw-key 记录和按 salt 自动读取。固定入口 26 项测试通过，并完成合成库跨进程“导入 Keychain -> 新进程自动取 key 读取 21 条 -> 删除记录”验收；真实微信取钥和消息对账仍未执行。下一步需要用户显式运行 `./scripts/build_wxkey.sh` 和 `./wechat-local --store <编号> --key-init`，再核对一条私聊和一条群聊。详见[密钥管理](KEY-MANAGEMENT.md)与[验证记录第十节](MAC-SOURCE-VALIDATION.md#10-keychain-密钥库与-raw-key-读取)。
+2026-12-16 11:52:00（上海时间）项目明确禁止自动影子登录。`--key-init` 现在只以 `WXKEY_NO_ELEVATE=1` 扫描当前已登录原版微信，不重启、不创建影子、不重新登录、不修改客户端。已实测该路径在本机因官方 Hardened Runtime 的 `task_for_pid` 拒绝而停止；影子登录尝试已人工中止，影子副本、临时探针数据和 wxkey 管理员凭据均已清理，原版微信已恢复。真实数据库密钥和消息仍未取得。详见[密钥管理](KEY-MANAGEMENT.md)与[验证记录第十一节](MAC-SOURCE-VALIDATION.md#11-原版进程直接取钥失败与影子登录终止)。

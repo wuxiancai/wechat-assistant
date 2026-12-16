@@ -181,7 +181,8 @@ def main():
     mode.add_argument("--recent", type=int, help="读取最近 N 条，不改变续读位置，默认 20")
     parser.add_argument("--reset", action="store_true", help="与 --follow 使用，放弃旧进度，从现在开始")
     parser.add_argument("--encrypted", action="store_true", help="交互输入数据库口令")
-    parser.add_argument("--key-init", action="store_true", help="运行 wxkey 初始化并保存到 Keychain")
+    parser.add_argument("--key-init", action="store_true",
+                        help="只扫描当前已登录原版微信，不启动影子或重新登录")
     parser.add_argument("--key-import", metavar="FILE|wx-cli",
                         help="导入 wxkit TSV、wx-cli JSON 或 wx-cli Keychain 密钥")
     parser.add_argument("--key-status", action="store_true", help="检查 Keychain 对消息分片的覆盖")

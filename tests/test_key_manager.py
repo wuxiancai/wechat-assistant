@@ -1,19 +1,21 @@
 import json
 from hashlib import md5
 from hashlib import sha256
+import os
 from pathlib import Path
 from secrets import token_hex
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 import sqlcipher3
 
 from scripts.key_manager import (WXCLI_KEYCHAIN_SERVICE, KeyRecord, KeyStore, KeyStoreError,
                                  derive_enc_key, import_json, import_tsv, import_wxcli_keychain,
-                                 key_status, MacOSKeychain, message_salts, read_salt,
-                                 verify_enc_key)
+                                 initialize_with_wxkey, key_status, MacOSKeychain, message_salts,
+                                 read_salt, verify_enc_key)
 from scripts.local_messages import scan
 from tests.test_read_bodies import build_sample
 
@@ -107,6 +109,25 @@ class KeyManager(unittest.TestCase):
              "keys": {salt: key}}).encode()
         record, imported = import_wxcli_keychain(self.store, self.root, self.backend)
         self.assertEqual((imported, record.keys[salt]), (1, key))
+
+    def test_key_init_scans_original_without_shadow(self):
+        home = self.root.parent / "home"
+        config = home / ".config/wxcli/config.json"
+        config.parent.mkdir(parents=True)
+        config.write_text("{}")
+        with (patch("scripts.key_manager.sys.stdin.isatty", return_value=True),
+              patch("scripts.key_manager.sys.stderr.isatty", return_value=True),
+              patch.dict(os.environ, {"HOME": str(home)}),
+              patch("scripts.key_manager.find_wxkey", return_value=Path("/fake/wxkey")),
+              patch("scripts.key_manager.KeyStore", return_value=object()),
+              patch("scripts.key_manager.import_json", return_value=("record", 1)) as imported,
+              patch("scripts.key_manager.subprocess.run", return_value=subprocess.CompletedProcess(
+                  [], 0)) as run):
+            self.assertEqual(initialize_with_wxkey(self.root), ("record", 1))
+        self.assertEqual(run.call_args.args[0],
+                         ["/fake/wxkey", "setup", "--root", str(self.root)])
+        self.assertEqual(run.call_args.kwargs["env"]["WXKEY_NO_ELEVATE"], "1")
+        imported.assert_called_once()
 
     def test_rejects_wrong_or_mismatched_keys_without_saving(self):
         self.build()

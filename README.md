@@ -16,13 +16,13 @@
 ./scripts/build_wxkey.sh
 ```
 
-确认编号后运行交互初始化。该步骤会短暂退出并重新打开微信；微信处于官方 Hardened Runtime 时使用临时 shadow 副本，并要求一次本机管理员密码。微信 4.2+ 可能需要在临时客户端中确认进入微信。
+确认编号后运行原版进程扫描。该路径只读取当前已经登录的微信进程，不启动影子微信、不重新登录、不修改客户端。官方微信的 Hardened Runtime 可能拒绝进程读取；此时命令会直接失败，不能为了绕过限制再启动第二会话。
 
 ```sh
 ./wechat-local --store 1 --key-init
 ```
 
-不接受进程初始化时，可导入已有授权密钥。`--key-import` 参数可以是 `wxkit keys sync --from` 使用的 TSV、`wx-cli` 的 `config.json`，或固定字符串 `wx-cli` 表示读取 wx-cli 自己的 Keychain 记录：
+如果原版进程扫描被系统拒绝，可导入已有授权密钥。`--key-import` 参数可以是 `wxkit keys sync --from` 使用的 TSV、`wx-cli` 的 `config.json`，或固定字符串 `wx-cli` 表示读取 wx-cli 自己的 Keychain 记录：
 
 ```sh
 ./wechat-local --store 1 --key-import "/本机授权/keys.tsv"

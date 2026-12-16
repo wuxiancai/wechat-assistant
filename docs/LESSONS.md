@@ -8,6 +8,13 @@
 
 以上测试统一由 `./scripts/verify.sh` 执行。
 
+2026-12-16 11:52:00（上海时间）
+
+- 官方微信的 Hardened Runtime 会拒绝普通用户读取原版进程内存，`task_for_pid` 返回 `kr=5`。上游 `wxkey bootstrap` 的替代路径是启动影子微信并重新登录；这会形成第二会话，账号风控无法承诺，用户已明确拒绝。
+- 数据库取钥不能把影子登录作为自动回退。`--key-init` 现在只扫描当前已登录原版微信且禁用提权，失败即停止；后续若需要高风险替代路径，必须作为新的、显式的人工决策，不得静默扩大操作范围。
+
+以上测试统一由 `./scripts/verify.sh` 执行。
+
 2026-12-16 11:40:02（上海时间）
 
 - Security.framework 的 `errSecItemNotFound` 不是空记录。若把 OSStatus 项不存在和成功后回读的空数据都映射为 `None`，`SecKeychainFindGenericPassword` 未返回数据时会误构造空 JSON。`MacOSKeychain.load` 现在先单独处理 item-not-found；真实 Keychain 创建、更新、回读、删除由 `test_native_keychain_missing_create_update_delete` 覆盖。

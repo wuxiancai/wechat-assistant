@@ -8,7 +8,7 @@
 
 | 来源 | 本项目处理方式 |
 | --- | --- |
-| [wxkey](https://github.com/r266-tech/wxkey) `bootstrap` | 固定提交构建后由用户显式运行；读取 `~/.config/wxcli/config.json`，逐 salt 验证后迁入本项目 Keychain |
+| [wxkey](https://github.com/r266-tech/wxkey) `setup` | 只扫描当前已登录的原版微信进程；读取 `~/.config/wxcli/config.json`，逐 salt 验证后迁入本项目 Keychain |
 | [wxkit](https://github.com/liusheng22/wxkit) TSV | 每行 `相对路径<TAB>raw/passphrase<TAB>64 位十六进制密钥`；`passphrase` 先按 SQLCipher 4 的 256000 轮 PBKDF2 规范化 |
 | [wx-cli](https://github.com/r266-tech/wx-cli) JSON | 读取 `db_root`、`wxid` 和 `keys`，要求账号目录一致 |
 | wx-cli Keychain | 服务名 `com.r266.wechat-cli.runtime-keys.v1`，仅在显式 `--key-import wx-cli` 时访问 |
@@ -25,16 +25,11 @@
 ./wechat-local --store 1 --key-init
 ```
 
-`--key-init` 不会自动运行。用户执行后，`wxkey bootstrap` 可能：
+`--key-init` 不会自动运行，也不会调用 `wxkey bootstrap`。它执行带有 `WXKEY_NO_ELEVATE=1` 的 `wxkey setup`：只扫描当前已经登录的原版微信进程，不退出/重开微信、不创建影子副本、不重新登录、不修改微信客户端，也不请求管理员密码。
 
-- 短暂退出并重新打开微信；
-- 创建并 ad-hoc 签署微信临时副本；
-- 请求一次本机管理员密码并存入 wxkey 自己的 Keychain 项；
-- 在微信 4.2+ 的临时客户端中要求用户确认登录。
+微信官方 Hardened Runtime 在部分 macOS 版本上会拒绝 `task_for_pid`。本项目在此时直接失败，不通过影子登录、原版重签名或关闭 SIP 绕过。不能用“本机能做”推断账号风控安全；本项目不承诺自动取钥不会产生账号风险。
 
-这些属于高影响客户端操作。无法统计其账号风控结果，也不应把已取得本机密钥理解为腾讯授权。SIP 不应关闭。
-
-`wxkey` 会把原始 key map 写入 `~/.config/wxcli/config.json`。本项目只读取、校验并把有效项写入自己的 Keychain，不删除或改写上游配置，因为该文件可能同时供 `wxkey`、`wx-cli` 使用。其明文敏感性和清理责任仍属于相应工具。
+若原版进程扫描成功，`wxkey` 会把原始 key map 写入 `~/.config/wxcli/config.json`。本项目只读取、校验并把有效项写入自己的 Keychain，不删除或改写上游配置，因为该文件可能同时供 `wxkey`、`wx-cli` 使用。其明文敏感性和清理责任仍属于相应工具。
 
 ## 3. 离线导入
 
@@ -75,7 +70,7 @@ macOS 可能要求授权当前 Python 程序访问该条目。本项目不输出
 
 ## 5. 已知边界
 
-- 本轮只用合成 SQLCipher 4 数据库验证 raw key、WAL 和 Keychain 回读；未执行真实微信 `wxkey bootstrap`。
+- 本轮只用合成 SQLCipher 4 数据库验证 raw key、WAL 和 Keychain 回读；真实原版微信进程扫描因 `task_for_pid` 被拒而停止。
 - `wxkey` 上游声明支持微信 4.2+，本机是 4.2.1（270645），但真实取钥覆盖仍需用户授权初始化后实测。
 - `--follow` 依赖微信已同步到本机 Mac 的消息。Mac 关机、退出登录或微信未同步期间的内容只能在本机库补齐后读取。
 - 多个消息分片之间没有统一事务。读取器每批检查来源一致性，异常退出时最后一批可能重放。
