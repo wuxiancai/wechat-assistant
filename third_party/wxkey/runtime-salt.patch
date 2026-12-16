@@ -1,0 +1,469 @@
+diff --git a/cmd/wxkey/main.go b/cmd/wxkey/main.go
+index e6eb32c..99a0b6e 100644
+--- a/cmd/wxkey/main.go
++++ b/cmd/wxkey/main.go
+@@ -6,7 +6,9 @@ package main
+ 
+ import (
+ 	"bytes"
++	"crypto/pbkdf2"
+ 	cryptorand "crypto/rand"
++	"crypto/sha512"
+ 	"encoding/hex"
+ 	"encoding/json"
+ 	"errors"
+@@ -26,6 +28,7 @@ import (
+ 
+ 	"github.com/r266-tech/wxkey/internal/dbfiles"
+ 	"github.com/r266-tech/wxkey/internal/scan"
++	"github.com/r266-tech/wxkey/internal/verify"
+ )
+ 
+ const usage = `wxkey - extract WeChat 4.x WCDB master keys (macOS)
+@@ -1601,6 +1604,7 @@ type pbkdfProbeFile struct {
+ 	SeenSaltCount int                        `json:"seen_salt_count"`
+ 	DBCount       int                        `json:"db_count"`
+ 	UniqueSalts   int                        `json:"unique_salts"`
++	MasterKeyHex  string                     `json:"master_key_hex,omitempty"`
+ 	Counters      map[string]int             `json:"counters"`
+ }
+ 
+@@ -1664,7 +1668,11 @@ func runPBKDFProbeCaptured(f scanFlags, cfgPath string) (*setupOutput, error) {
+ 	if err != nil {
+ 		return nil, err
+ 	}
+-	defer os.RemoveAll(tmpDir)
++	defer func() {
++		if !envTrue("WXKEY_KEEP_PBKDF_TMP") {
++			_ = os.RemoveAll(tmpDir)
++		}
++	}()
+ 	scriptPath := filepath.Join(tmpDir, "probe.py")
+ 	outPath := filepath.Join(tmpDir, "keys.json")
+ 	if err := os.WriteFile(scriptPath, []byte(pbkdfProbePython), 0o700); err != nil {
+@@ -1680,12 +1688,16 @@ func runPBKDFProbeCaptured(f scanFlags, cfgPath string) (*setupOutput, error) {
+ 		return nil, fmt.Errorf("lldb python path is empty")
+ 	}
+ 
++	runtimeRoot := root
++	if childHome != "" {
++		runtimeRoot = filepath.Join(childHome, shadowHomeRelDocuments(), "xwechat_files")
++	}
+ 	timeout := pbkdfProbeTimeout()
+ 	args := []string{
+ 		"PYTHONPATH=" + lldbPyPath,
+ 		"/usr/bin/python3", scriptPath,
+ 		"--exe", target.ExePath,
+-		"--root", root,
++		"--root", runtimeRoot,
+ 		"--out", outPath,
+ 		"--timeout", strconv.Itoa(int(timeout.Seconds())),
+ 	}
+@@ -1713,7 +1725,7 @@ func runPBKDFProbeCaptured(f scanFlags, cfgPath string) (*setupOutput, error) {
+ 		}
+ 		return nil, parseErr
+ 	}
+-	if len(probe.Found) == 0 {
++	if len(probe.Found) == 0 && probe.MasterKeyHex == "" {
+ 		if runErr != nil {
+ 			return nil, fmt.Errorf("PBKDF fallback found no keys: %w\n%s\n%s", runErr, strings.TrimSpace(stderr), pbkdfNoKeyDiagnosis(probe, root))
+ 		}
+@@ -1721,6 +1733,12 @@ func runPBKDFProbeCaptured(f scanFlags, cfgPath string) (*setupOutput, error) {
+ 	}
+ 
+ 	results := pbkdfProbeResults(root, probe, dbs)
++	if probe.MasterKeyHex != "" {
++		results, err = pbkdfResultsFromMaster(masterKeyFromHex(probe.MasterKeyHex), dbs)
++		if err != nil {
++			return nil, err
++		}
++	}
+ 	if len(results) == 0 {
+ 		return nil, fmt.Errorf("PBKDF fallback returned keys, but none mapped to local DB salts")
+ 	}
+@@ -1743,6 +1761,41 @@ func runPBKDFProbeCaptured(f scanFlags, cfgPath string) (*setupOutput, error) {
+ 	}, nil
+ }
+ 
++func masterKeyFromHex(value string) []byte {
++	key, _ := hex.DecodeString(strings.TrimSpace(value))
++	return key
++}
++
++func pbkdfResultsFromMaster(masterKey []byte, dbs []dbfiles.DB) ([]scan.Result, error) {
++	if len(masterKey) != verify.KeySize {
++		return nil, fmt.Errorf("PBKDF master key has invalid length %d", len(masterKey))
++	}
++	results := make([]scan.Result, 0, len(dbs))
++	for _, db := range dbs {
++		encKey, err := pbkdf2.Key(sha512.New, string(masterKey), db.Salt, verify.KDFIter, verify.KeySize)
++		if err != nil {
++			return nil, fmt.Errorf("derive key for %s: %w", db.Rel, err)
++		}
++		if !verify.VerifyAsEncKey(encKey, db.Page1) {
++			continue
++		}
++		results = append(results, scan.Result{
++			DBRel:    db.Rel,
++			DBPath:   db.Path,
++			SaltHex:  hex.EncodeToString(db.Salt),
++			KeyHex:   hex.EncodeToString(encKey),
++			VerifyAs: "password",
++		})
++	}
++	sort.SliceStable(results, func(i, j int) bool {
++		return results[i].DBRel < results[j].DBRel
++	})
++	if len(results) == 0 {
++		return nil, fmt.Errorf("PBKDF master key did not derive any key for the target database root")
++	}
++	return results, nil
++}
++
+ func pbkdfProbeTargetForBootstrap() (pbkdfProbeTarget, error) {
+ 	if appPath := strings.TrimSpace(os.Getenv("WXKEY_PBKDF_WECHAT_APP")); appPath != "" {
+ 		exePath := filepath.Join(appPath, "Contents", "MacOS", "WeChat")
+@@ -1832,6 +1885,19 @@ func pbkdfNoKeyDiagnosis(probe pbkdfProbeFile, root string) string {
+ 	macHits := probe.Counters["mac_kdf_salt_hits"]
+ 	summary := fmt.Sprintf("PBKDF diagnostics: dbs=%d unique_salts=%d breakpoint_stops=%d pbkdf_calls=%d matching_db_salt_calls=%d matching_mac_salt_calls=%d root=%s",
+ 		probe.DBCount, probe.UniqueSalts, stops, hits, kdfHits, macHits, root)
++	var distribution []string
++	for key, value := range probe.Counters {
++		for _, prefix := range []string{"password_len_", "salt_len_", "rounds_", "prf_"} {
++			if strings.HasPrefix(key, prefix) {
++				distribution = append(distribution, fmt.Sprintf("%s=%d", key, value))
++				break
++			}
++		}
++	}
++	sort.Strings(distribution)
++	if len(distribution) > 0 {
++		summary += "\nPBKDF parameter distribution: " + strings.Join(distribution, ", ")
++	}
+ 	switch {
+ 	case hits == 0:
+ 		return summary + "\n影子微信没有登录成功，所以没有解密数据库。请重跑 `wxkey bootstrap`，在弹出的影子微信窗口点“进入微信”，并在手机上确认登录。" +
+@@ -1994,27 +2060,48 @@ def build_db_maps(root):
+     dbs = []
+     salt_to_db = {}
+     macsalt_to_db = {}
+-    db_storage = os.path.join(root, "db_storage")
+-    for dirpath, dirnames, names in os.walk(db_storage):
+-        # Skip WCDB repair backups (<name>.db.factory/<ts>/<name>.db); see dbfiles.Collect.
+-        dirnames[:] = [d for d in dirnames if not d.endswith(".factory")]
+-        for name in names:
+-            if not name.endswith(".db") or name.endswith("-wal") or name.endswith("-shm"):
+-                continue
+-            path = os.path.join(dirpath, name)
+-            if os.path.getsize(path) < PAGE_SIZE:
+-                continue
+-            with open(path, "rb") as f:
+-                page1 = f.read(PAGE_SIZE)
+-            salt = page1[:SALT_SIZE]
+-            rel = os.path.relpath(path, root)
+-            rec = {"rel": rel, "path": path, "page1": page1, "salt": salt}
+-            dbs.append(rec)
+-            salt_to_db.setdefault(salt, []).append(rec)
+-            macsalt = bytes([b ^ 0x3A for b in salt])
+-            macsalt_to_db.setdefault(macsalt, []).append(rec)
++    if os.path.isdir(os.path.join(root, "db_storage")):
++        account_roots = [root]
++    else:
++        account_roots = []
++        try:
++            children = os.listdir(root)
++        except OSError:
++            children = []
++        for child in children:
++            candidate = os.path.join(root, child)
++            if os.path.isdir(os.path.join(candidate, "db_storage")):
++                account_roots.append(candidate)
++    for account_root in account_roots:
++        db_storage = os.path.join(account_root, "db_storage")
++        for dirpath, dirnames, names in os.walk(db_storage):
++            # Skip WCDB repair backups (<name>.db.factory/<ts>/<name>.db); see dbfiles.Collect.
++            dirnames[:] = [d for d in dirnames if not d.endswith(".factory")]
++            for name in names:
++                if not name.endswith(".db") or name.endswith("-wal") or name.endswith("-shm"):
++                    continue
++                path = os.path.join(dirpath, name)
++                if os.path.getsize(path) < PAGE_SIZE:
++                    continue
++                with open(path, "rb") as f:
++                    page1 = f.read(PAGE_SIZE)
++                salt = page1[:SALT_SIZE]
++                rel = os.path.relpath(path, account_root)
++                rec = {"rel": rel, "path": path, "page1": page1, "salt": salt}
++                dbs.append(rec)
++                salt_to_db.setdefault(salt, []).append(rec)
++                macsalt = bytes([b ^ 0x3A for b in salt])
++                macsalt_to_db.setdefault(macsalt, []).append(rec)
+     return dbs, salt_to_db, macsalt_to_db
+ 
++def refresh_db_maps(root, dbs, salt_to_db, macsalt_to_db):
++    current_dbs, current_salt_to_db, current_macsalt_to_db = build_db_maps(root)
++    dbs[:] = current_dbs
++    salt_to_db.clear()
++    salt_to_db.update(current_salt_to_db)
++    macsalt_to_db.clear()
++    macsalt_to_db.update(current_macsalt_to_db)
++
+ def verify_enc_key(enc_key, page1):
+     if len(enc_key) != KEY_SIZE or len(page1) < PAGE_SIZE:
+         return False
+@@ -2047,13 +2134,14 @@ def pbkdf_args(process, frame):
+         return tuple(reg_u(frame, name) for name in ("rsi", "rdx", "rcx", "r8", "r9")) + (int.from_bytes(rounds, "little"),)
+     raise RuntimeError("unsupported PBKDF target architecture: " + arch)
+ 
+-def write_result(path, dbs, salt_to_db, found, seen, counters):
++def write_result(path, dbs, salt_to_db, found, seen, counters, master_state):
+     result = {
+         "found": found,
+         "found_count": len(found),
+         "seen_salt_count": len(seen),
+         "db_count": len(dbs),
+         "unique_salts": len(salt_to_db),
++        "master_key_hex": master_state["hex"],
+         "counters": counters,
+     }
+     tmp = path + ".tmp"
+@@ -2102,35 +2190,51 @@ def derive_all_from_master(password, prf, salt_to_db, found, seen, counters):
+     counters["master_key"] = 1
+     return changed
+ 
+-def handle_hit(process, frame, salt_to_db, macsalt_to_db, found, seen, counters):
+-    password_ptr, password_len, salt_ptr, salt_len, prf, rounds = pbkdf_args(process, frame)
+-    counters["hits"] += 1
+-    if salt_len != SALT_SIZE or password_len == 0 or password_len > 256:
+-        return False
+-    salt_arg = read_mem(process, salt_ptr, SALT_SIZE)
+-    if len(salt_arg) != SALT_SIZE:
+-        return False
++def verify_pending_calls(pending_calls, salt_to_db, found, seen, counters, master_state):
+     changed = False
+-    if rounds == KDF_ITER and salt_arg in salt_to_db:
+-        password = read_mem(process, password_ptr, password_len)
+-        if len(password) != password_len:
+-            return False
+-        counters["kdf_256k_salt_hits"] += 1
+-        enc_key = hashlib.pbkdf2_hmac("sha512", password, salt_arg, KDF_ITER, KEY_SIZE)
++    for salt, password in list(pending_calls.items()):
++        if salt not in salt_to_db:
++            continue
++        enc_key = hashlib.pbkdf2_hmac("sha512", password, salt, KDF_ITER, KEY_SIZE)
+         verified = False
+-        for db in salt_to_db[salt_arg]:
++        for db in salt_to_db[salt]:
+             if not verify_enc_key(enc_key, db["page1"]):
+                 continue
+             verified = True
+             if db["rel"] in found:
+                 continue
+-            found[db["rel"]] = {"key_hex": enc_key.hex(), "salt_hex": db["salt"].hex(), "mode": "password", "rounds": rounds, "prf": prf}
++            found[db["rel"]] = {"key_hex": enc_key.hex(), "salt_hex": db["salt"].hex(), "mode": "password", "rounds": KDF_ITER, "prf": 5}
+             seen.add(db["salt"])
+             counters["found"] = len(found)
+             changed = True
+-        if verified and not counters.get("master_key") and password_len == KEY_SIZE:
+-            changed = derive_all_from_master(password, prf, salt_to_db, found, seen, counters) or changed
+-        return changed
++        if verified:
++            counters["kdf_256k_salt_hits"] = counters.get("kdf_256k_salt_hits", 0) + 1
++            if not counters.get("master_key") and len(password) == KEY_SIZE:
++                master_state["hex"] = password.hex()
++                changed = derive_all_from_master(password, 5, salt_to_db, found, seen, counters) or changed
++            del pending_calls[salt]
++    return changed
++
++def handle_hit(process, frame, salt_to_db, macsalt_to_db, found, seen, counters, master_state, pending_calls):
++    password_ptr, password_len, salt_ptr, salt_len, prf, rounds = pbkdf_args(process, frame)
++    counters["hits"] += 1
++    counters["password_len_%d" % password_len] = counters.get("password_len_%d" % password_len, 0) + 1
++    counters["salt_len_%d" % salt_len] = counters.get("salt_len_%d" % salt_len, 0) + 1
++    counters["rounds_%d" % rounds] = counters.get("rounds_%d" % rounds, 0) + 1
++    counters["prf_%d" % prf] = counters.get("prf_%d" % prf, 0) + 1
++    if salt_len != SALT_SIZE or password_len == 0 or password_len > 256:
++        return False
++    salt_arg = read_mem(process, salt_ptr, SALT_SIZE)
++    if len(salt_arg) != SALT_SIZE:
++        return False
++    if rounds == KDF_ITER and password_len == KEY_SIZE:
++        password = read_mem(process, password_ptr, password_len)
++        if len(password) != password_len:
++            return False
++        pending_calls[salt_arg] = password
++        counters["pending_pbkdf_calls"] = len(pending_calls)
++        return verify_pending_calls(pending_calls, salt_to_db, found, seen, counters, master_state)
++    changed = False
+     if rounds == 2 and salt_arg in macsalt_to_db and password_len == KEY_SIZE:
+         enc_key = read_mem(process, password_ptr, KEY_SIZE)
+         if len(enc_key) != KEY_SIZE:
+@@ -2180,7 +2284,9 @@ def main():
+         raise RuntimeError("launch failed")
+     found = {}
+     seen = set()
+-    counters = {"hits": 0, "kdf_256k_salt_hits": 0, "mac_kdf_salt_hits": 0, "stops": 0, "found": 0, "early_stop": 0, "master_key": 0, "exited": 0}
++    master_state = {"hex": ""}
++    pending_calls = {}
++    counters = {"hits": 0, "kdf_256k_salt_hits": 0, "mac_kdf_salt_hits": 0, "stops": 0, "found": 0, "early_stop": 0, "master_key": 0, "exited": 0, "pending_pbkdf_calls": 0}
+     deadline = time.time() + args.timeout
+     event = lldb.SBEvent()
+     try:
+@@ -2196,20 +2302,26 @@ def main():
+             if state != lldb.eStateStopped or lldb.SBProcess.GetRestartedFromEvent(event):
+                 continue
+             counters["stops"] += 1
+-            changed = False
++            refresh_db_maps(args.root, dbs, salt_to_db, macsalt_to_db)
++            changed = verify_pending_calls(pending_calls, salt_to_db, found, seen, counters, master_state)
+             for i in range(process.GetNumThreads()):
+                 thread = process.GetThreadAtIndex(i)
+                 if thread.GetStopReason() != lldb.eStopReasonBreakpoint:
+                     continue
+-                changed = handle_hit(process, thread.GetFrameAtIndex(0), salt_to_db, macsalt_to_db, found, seen, counters) or changed
++                changed = handle_hit(process, thread.GetFrameAtIndex(0), salt_to_db, macsalt_to_db, found, seen, counters, master_state, pending_calls) or changed
+             if changed:
+-                write_result(args.out, dbs, salt_to_db, found, seen, counters)
++                write_result(args.out, dbs, salt_to_db, found, seen, counters, master_state)
+             if should_stop_early(found, seen, salt_to_db, args.early_stop, counters):
+                 counters["early_stop"] = 1
+                 break
+             process.Continue()
+     finally:
+-        write_result(args.out, dbs, salt_to_db, found, seen, counters)
++        try:
++            refresh_db_maps(args.root, dbs, salt_to_db, macsalt_to_db)
++            verify_pending_calls(pending_calls, salt_to_db, found, seen, counters, master_state)
++        except Exception:
++            pass
++        write_result(args.out, dbs, salt_to_db, found, seen, counters, master_state)
+         # Kill through the debugger so debugserver reaps the shadow and macOS
+         # sees a normal exit; the shadow has nothing left to do either way.
+         try:
+diff --git a/cmd/wxkey/main_test.go b/cmd/wxkey/main_test.go
+index a2fed47..33df6d2 100644
+--- a/cmd/wxkey/main_test.go
++++ b/cmd/wxkey/main_test.go
+@@ -435,9 +435,18 @@ func TestPBKDFNoKeyDiagnosisExplainsFailureMode(t *testing.T) {
+ 			probe: pbkdfProbeFile{
+ 				DBCount:     26,
+ 				UniqueSalts: 26,
+-				Counters:    map[string]int{"stops": 12, "hits": 12},
++				Counters: map[string]int{
++					"stops": 12, "hits": 12, "salt_len_16": 8, "salt_len_32": 4,
++					"password_len_32": 12, "rounds_256000": 8, "rounds_2": 4, "prf_5": 12,
++				},
+ 			},
+ 			want: "wrong WeChat account directory",
++			wantAll: []string{
++				"password_len_32=12",
++				"salt_len_16=8",
++				"rounds_256000=8",
++				"prf_5=12",
++			},
+ 		},
+ 		{
+ 			name: "matched salt but did not verify",
+diff --git a/tests/test_pbkdf_master_key.py b/tests/test_pbkdf_master_key.py
+index 0f9d20b..bd3cc95 100644
+--- a/tests/test_pbkdf_master_key.py
++++ b/tests/test_pbkdf_master_key.py
+@@ -5,6 +5,7 @@ import hashlib
+ import hmac
+ import os
+ from pathlib import Path
++from tempfile import TemporaryDirectory
+ from types import SimpleNamespace
+ import unittest
+ 
+@@ -12,7 +13,7 @@ import unittest
+ SOURCE = Path(__file__).resolve().parents[1] / "cmd/wxkey/main.go"
+ PROBE = SOURCE.read_text().split("const pbkdfProbePython = `", 1)[1].split("`", 1)[0]
+ TREE = ast.parse(PROBE)
+-NAMES = {"verify_enc_key", "derive_all_from_master", "handle_hit", "should_stop_early"}
++NAMES = {"build_db_maps", "verify_enc_key", "derive_all_from_master", "verify_pending_calls", "handle_hit", "should_stop_early"}
+ MODULE = ast.Module(
+     body=[node for node in TREE.body
+           if (isinstance(node, ast.FunctionDef) and node.name in NAMES)
+@@ -34,7 +35,7 @@ def fake_page1(password):
+ 
+ class MasterKeyTests(unittest.TestCase):
+     def setUp(self):
+-        self.ns = {"hashlib": hashlib, "hmac": hmac}
++        self.ns = {"hashlib": hashlib, "hmac": hmac, "os": os}
+         exec(compile(MODULE, "probe", "exec"), self.ns)
+ 
+     def test_one_verified_call_derives_every_db(self):
+@@ -49,13 +50,16 @@ class MasterKeyTests(unittest.TestCase):
+         self.ns["pbkdf_args"] = lambda process, frame: (0x1000, KEY_SIZE, 0x2000, SALT_SIZE, 5, KDF_ITER)
+         self.ns["read_mem"] = lambda process, addr, size: memory[addr][:size]
+         found, seen = {}, set()
++        master_state = {"hex": ""}
++        pending_calls = {}
+         counters = {"hits": 0, "kdf_256k_salt_hits": 0, "mac_kdf_salt_hits": 0, "found": 0, "master_key": 0}
+ 
+-        changed = self.ns["handle_hit"](None, None, salt_to_db, {}, found, seen, counters)
++        changed = self.ns["handle_hit"](None, None, salt_to_db, {}, found, seen, counters, master_state, pending_calls)
+ 
+         self.assertTrue(changed)
+         self.assertEqual({rel: hit["key_hex"] for rel, hit in found.items()}, expected)
+         self.assertEqual(counters["master_key"], 1)
++        self.assertEqual(master_state["hex"], password.hex())
+         self.assertTrue(self.ns["should_stop_early"](found, seen, salt_to_db, False, counters))
+ 
+     def test_unverified_password_is_not_treated_as_master(self):
+@@ -66,13 +70,53 @@ class MasterKeyTests(unittest.TestCase):
+         self.ns["pbkdf_args"] = lambda process, frame: (0x1000, KEY_SIZE, 0x2000, SALT_SIZE, 5, KDF_ITER)
+         self.ns["read_mem"] = lambda process, addr, size: memory[addr][:size]
+         found, seen = {}, set()
++        master_state = {"hex": ""}
++        pending_calls = {}
+         counters = {"hits": 0, "kdf_256k_salt_hits": 0, "mac_kdf_salt_hits": 0, "found": 0, "master_key": 0}
+ 
+-        self.assertFalse(self.ns["handle_hit"](None, None, salt_to_db, {}, found, seen, counters))
++        self.assertFalse(self.ns["handle_hit"](None, None, salt_to_db, {}, found, seen, counters, master_state, pending_calls))
+         self.assertEqual(found, {})
+         self.assertEqual(counters["master_key"], 0)
++        self.assertEqual(master_state["hex"], "")
+         self.assertFalse(self.ns["should_stop_early"](found, seen, salt_to_db, False, counters))
+ 
++    def test_pending_call_matches_database_created_after_breakpoint(self):
++        password = os.urandom(KEY_SIZE)
++        page1, enc_key = fake_page1(password)
++        salt = page1[:SALT_SIZE]
++        memory = {0x1000: password, 0x2000: salt}
++        self.ns["pbkdf_args"] = lambda process, frame: (0x1000, KEY_SIZE, 0x2000, SALT_SIZE, 5, KDF_ITER)
++        self.ns["read_mem"] = lambda process, addr, size: memory[addr][:size]
++        found, seen = {}, set()
++        master_state = {"hex": ""}
++        pending_calls = {}
++        counters = {"hits": 0, "kdf_256k_salt_hits": 0, "mac_kdf_salt_hits": 0, "found": 0, "master_key": 0}
++
++        changed = self.ns["handle_hit"](None, None, {}, {}, found, seen, counters, master_state, pending_calls)
++        self.assertFalse(changed)
++        self.assertEqual(len(pending_calls), 1)
++
++        salt_to_db = {salt: [{"rel": "db_storage/message/message_0.db", "page1": page1, "salt": salt}]}
++        changed = self.ns["verify_pending_calls"](pending_calls, salt_to_db, found, seen, counters, master_state)
++        self.assertTrue(changed)
++        self.assertEqual(master_state["hex"], password.hex())
++        self.assertEqual(found["db_storage/message/message_0.db"]["key_hex"], enc_key.hex())
++        self.assertEqual(pending_calls, {})
++
++    def test_build_db_maps_aggregates_all_shadow_accounts(self):
++        with TemporaryDirectory() as root:
++            salts = set()
++            for wxid in ("wxid_a", "wxid_b"):
++                path = Path(root) / wxid / "db_storage/message/message_0.db"
++                path.parent.mkdir(parents=True)
++                page1, _ = fake_page1(os.urandom(KEY_SIZE))
++                path.write_bytes(page1)
++                salts.add(page1[:SALT_SIZE])
++            dbs, salt_to_db, macsalt_to_db = self.ns["build_db_maps"](root)
++        self.assertEqual(len(dbs), 2)
++        self.assertEqual(set(salt_to_db), salts)
++        self.assertEqual(len(macsalt_to_db), 2)
++
+ 
+ if __name__ == "__main__":
+     unittest.main()

@@ -8,6 +8,14 @@
 
 以上测试统一由 `./scripts/verify.sh` 执行。
 
+2026-12-16 13:17:57（上海时间）
+
+- 影子模式不能继续拿原版账号目录当 PBKDF 运行目录。影子 home 会复制多个账号，重新登录时还可能重建 DB；必须读取影子 `xwechat_files/*/db_storage` 并在每次断点刷新盐表。修复与测试在 `third_party/wxkey/runtime-salt.patch`。
+- 只刷新盐表仍不够。微信 4.2.1 的 PBKDF 可能在 DB 文件写入 salt 前触发，必须在内存中暂存 256000 轮 PBKDF 候选，等文件出现后再回验。该行为已加入补丁，但本机仍没有候选与持久化 DB salt 相等。
+- `CCKeyDerivationPBKDF` 在 4.2.1 上的 83 次调用均为 SHA512、16 字节 salt、32 字节密码，参数本身符合预期，但 salt 对不上任何 40 个已知 DB。不能仅凭“有 PBKDF 调用”认定数据库 key 已进入该函数；上游 issue 也记录了新版可能不再经由该断点。下一步需要另找 DB key 入口或改用已授权导入，不能继续重复影子登录。
+
+以上测试统一由 `./scripts/verify.sh` 执行。
+
 2026-12-16 11:52:00（上海时间）
 
 - 官方微信的 Hardened Runtime 会拒绝普通用户读取原版进程内存，`task_for_pid` 返回 `kr=5`。上游 `wxkey bootstrap` 的替代路径是启动影子微信并重新登录；这会形成第二会话，账号风控无法承诺，用户已明确拒绝。

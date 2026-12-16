@@ -174,3 +174,46 @@ WXKEY_NO_ELEVATE=1 WXKEY_SETUP_TIMEOUT=90s \
 - 确认 `~/.config/wxcli/config.json` 不存在，本项目 Keychain 也没有真实密钥记录。
 
 **结论。** 当前官方微信不允许只读扫描原版进程；可行路径要么依赖用户已有的 `wxkit`/`wx-cli` 授权密钥导入，要么接受影子登录风险，要么改用不依赖数据库密钥的可见界面/通知方案。后者不能保证全量、免打扰群补读或实时性。本项目默认拒绝影子登录，真实消息读取仍为 `NOT_ASSESSED`。
+
+## 12. 微信 4.2.1 影子 PBKDF 源码修复与未解问题
+
+2026-12-16 13:17:57（上海时间）按用户要求审查 `wxkey v1.4.11` 源码并反复实测。微信版本仍为 4.2.1（270645），用户明确接受新账号的影子登录风险，且影子界面与正常原版显示同一账号昵称。
+
+**已确认的源码问题与修复。**
+
+| 问题 | 修复 |
+| --- | --- |
+| 影子 PBKDF 探针使用原版账号目录建 salt 表，未使用运行时克隆 home | 改为读取 `$CFFIXED_USER_HOME/.../xwechat_files` |
+| 影子 home 含多个账号，单一 `--root` 会漏掉实际解密目录 | 聚合所有 `xwechat_files/*/db_storage` |
+| 盐表只在探针启动时建立，登录后 DB 重建会使盐表过期 | 每个断点停住时重新扫描盐表 |
+| PBKDF 可能早于 DB 文件写入新 salt，立即验证必然失败 | 暂存 256000 轮候选，DB 文件出现后回验 |
+| 失败输出无法区分参数解析错误与盐不匹配 | 增加 password/salt 长度、rounds、PRF 脱敏分布 |
+
+补丁固定为 `third_party/wxkey/runtime-salt.patch`，由 `scripts/build_wxkey.sh` 从上游提交 `606afbb985d511befedd0f696b18e1215cf9116f` 重新检出、应用、运行 Go/Python 测试后构建。
+
+**实际参数。** 最后一次运行观察到：
+
+```text
+password_len_32=83
+salt_len_16=83
+prf_5=83
+rounds_256000=22
+rounds_2=61
+matching_db_salt_calls=0
+matching_mac_salt_calls=0
+dbs=40
+unique_salts=40
+```
+
+参数说明 PBKDF 本身仍是 HMAC-SHA512、16 字节盐和预期轮数，不是 ABI 解析错误。但 22 个 256000 轮调用的盐，与影子 home 中 40 个 DB 的持久化 salt 全部不同；把候选留到进程结束回验后仍无匹配。
+
+**判断。** 当前不能证明这些 PBKDF 调用就是 WCDB 数据库 key 派生。上游 issue #2 的讨论也明确记录：4.1.11+ 可能不再经过 `CCKeyDerivationPBKDF`，PBKDF 兜底不保证适用。继续重复影子登录不会增加证据。
+
+**当前状态。**
+
+- 未生成 `~/.config/wxcli/config.json`；
+- 未保存真实数据库 key；
+- 未读取真实消息；
+- 影子进程、克隆 home、临时探针和影子应用均已清理；
+- 原版微信保持运行；
+- 真实消息读取仍为 `NOT_ASSESSED`。

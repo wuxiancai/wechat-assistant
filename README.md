@@ -16,6 +16,8 @@
 ./scripts/build_wxkey.sh
 ```
 
+构建脚本会应用[运行时盐表修复](third_party/wxkey/runtime-salt.patch)并先运行上游测试。该修复处理影子多账号、动态 DB 盐表和延迟 PBKDF 回验；微信 4.2.1 目前仍存在 PBKDF salt 与持久化 DB salt 不匹配，不能据此宣称真实取钥可用。
+
 确认编号后运行原版进程扫描。该路径只读取当前已经登录的微信进程，不启动影子微信、不重新登录、不修改客户端。官方微信的 Hardened Runtime 可能拒绝进程读取；此时命令会直接失败，不能为了绕过限制再启动第二会话。
 
 ```sh
