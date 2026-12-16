@@ -173,7 +173,6 @@ struct BackendMetadata: Codable, Sendable {
     let commit: String
     let builtAt: String
     let source: String
-    let binarySHA256: String
     let serverURL: String
 
     enum CodingKeys: String, CodingKey {
@@ -182,7 +181,6 @@ struct BackendMetadata: Codable, Sendable {
         case commit
         case builtAt = "built_at"
         case source
-        case binarySHA256 = "binary_sha256"
         case serverURL = "server_url"
     }
 }
@@ -384,7 +382,7 @@ enum SetupCheckID: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .backend: "内置后端"
+        case .backend: "wx-cli"
         case .sip: "SIP"
         case .developerTools: "Developer Tools"
         case .developerGroup: "_developer 组"

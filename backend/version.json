@@ -4,6 +4,5 @@
   "commit": "6da4a37873186155ca1f20aeffbb3a54ff9e157c",
   "built_at": "2026-12-16",
   "source": "https://github.com/pandorafuture/wx-cli",
-  "binary_sha256": "44cfeba0f2a752b16b2dbf85ff681130759e1707e595ff8fe49475218b4cd1b5",
   "server_url": "http://127.0.0.1:9100"
 }

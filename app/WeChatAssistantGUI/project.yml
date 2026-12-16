@@ -21,10 +21,6 @@ targets:
       - path: Sources
         excludes:
           - README.md
-      - path: Resources
-        buildPhase: resources
-        excludes:
-          - README.md
     settings:
       base:
         PRODUCT_NAME: wechat_assistant

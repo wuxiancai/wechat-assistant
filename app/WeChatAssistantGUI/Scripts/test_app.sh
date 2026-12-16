@@ -4,7 +4,6 @@ set -eu
 app_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$app_root"
 
-./Scripts/prepare_backend.sh
 xcodegen generate
 xcodebuild \
   -project WeChatAssistantGUI.xcodeproj \
@@ -15,3 +14,10 @@ xcodebuild \
   CODE_SIGNING_ALLOWED=NO \
   clean \
   test
+
+app_path="$app_root/build/DerivedData/Build/Products/Debug/wechat_assistant.app"
+packaged_wxcli=$(find "$app_path" -type f -name wx-cli -print -quit)
+if [ -n "$packaged_wxcli" ]; then
+  echo "测试产物中不应包含 wx-cli：$packaged_wxcli" >&2
+  exit 1
+fi
