@@ -8,7 +8,6 @@
 
 /* Begin PBXBuildFile section */
 		0ED24B099B0337ADDC41696A /* DecodingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A0BD6A2FA856B236A8F01A9 /* DecodingTests.swift */; };
-		1A7C13D82866F06A8AC894CF /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = C57FE57AF93C5AFD6F72005D /* README.md */; };
 		1EECB8E52F808C3B424DC96D /* MessageStreamView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B5D67F9BA2C11473CCDDCA2 /* MessageStreamView.swift */; };
 		26CC3B12D842F73E7877237C /* WeChatAssistantGUIApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84D88B5EFB7E45A098663F5C /* WeChatAssistantGUIApp.swift */; };
 		2B5BD7C445400008C8D833F3 /* MessageStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4B15ED588269994063832FF /* MessageStore.swift */; };
@@ -60,7 +59,6 @@
 		ACADA33F2AF16AA7B161CE3E /* ConnectionStatusView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionStatusView.swift; sourceTree = "<group>"; };
 		BD2948D9F768A5F6A15A3A09 /* SetupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupTests.swift; sourceTree = "<group>"; };
 		C48EA40283C6A9A5150662F4 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
-		C57FE57AF93C5AFD6F72005D /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
 		D0F989D5712171F76B70375E /* AppViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppViewModel.swift; sourceTree = "<group>"; };
 		E2B2E585243E6E7E90215C12 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		E33E031A2F2EA24728BB5192 /* BackendManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackendManager.swift; sourceTree = "<group>"; };
@@ -86,7 +84,6 @@
 		172ED8A6740D9E9AF6D4EAAB /* Sources */ = {
 			isa = PBXGroup;
 			children = (
-				C57FE57AF93C5AFD6F72005D /* README.md */,
 				13FEA251325ED18FCADF93AD /* App */,
 				54BA3B1BAB69239E4A14E64F /* Models */,
 				BA071423DF1F0EC9BCF51283 /* Networking */,
@@ -277,7 +274,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				CB2851C911A8D736A5634B00 /* LICENSE in Resources */,
-				1A7C13D82866F06A8AC894CF /* README.md in Resources */,
 				F485FF8D0CCDBF1C77F59F7D /* version.json in Resources */,
 				44C80A6A59F777768C4153ED /* wx-cli in Resources */,
 			);

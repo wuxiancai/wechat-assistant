@@ -13,4 +13,5 @@ xcodebuild \
   -destination "platform=macOS" \
   -derivedDataPath build/DerivedData \
   CODE_SIGNING_ALLOWED=NO \
+  clean \
   test

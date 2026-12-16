@@ -27,8 +27,18 @@ struct WeChatAssistantGUIApp: App {
         MenuBarExtra {
             MenuBarContent(model: model)
         } label: {
-            Label("微信助手", systemImage: menuIcon)
-                .accessibilityLabel("微信助手，\(model.connectionState.title)")
+            HStack(spacing: 3) {
+                Image(systemName: menuIcon)
+                if model.unreadCount > 0 {
+                    Text("\(model.unreadCount)")
+                        .font(.caption2.monospacedDigit())
+                }
+            }
+            .accessibilityLabel(
+                model.unreadCount > 0
+                    ? "微信助手，\(model.connectionState.title)，\(model.unreadCount) 条新消息"
+                    : "微信助手，\(model.connectionState.title)"
+            )
         }
     }
 

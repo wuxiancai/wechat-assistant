@@ -13,6 +13,7 @@ xcodebuild \
   -destination "platform=macOS" \
   -derivedDataPath build/DerivedData \
   CODE_SIGNING_ALLOWED=NO \
+  clean \
   build
 
 echo "App: $app_root/build/DerivedData/Build/Products/Debug/wechat_assistant.app"

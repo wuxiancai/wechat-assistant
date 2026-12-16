@@ -19,6 +19,8 @@ targets:
     platform: macOS
     sources:
       - path: Sources
+        excludes:
+          - README.md
       - path: Resources
         buildPhase: resources
         excludes:
