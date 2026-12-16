@@ -27,6 +27,7 @@ struct SSESessionPayload: Decodable, Sendable {
 }
 
 enum SSEEvent: Sendable {
+    case connected
     case message(SSEMessagePayload)
     case session(SSESessionPayload)
     case heartbeat
@@ -128,9 +129,7 @@ actor SSEClient {
                     guard let http = response as? HTTPURLResponse else {
                         throw APIClientError.transport
                     }
-                    guard (200..<300).contains(http.statusCode) else {
-                        throw APIClientError.statusCode(http.statusCode)
-                    }
+                    continuation.yield(try Self.connectionEvent(statusCode: http.statusCode))
                     var parser = SSEParser()
                     for try await line in bytes.lines {
                         try Task.checkCancellation()
@@ -153,5 +152,12 @@ actor SSEClient {
                 task.cancel()
             }
         }
+    }
+
+    nonisolated static func connectionEvent(statusCode: Int) throws -> SSEEvent {
+        guard (200..<300).contains(statusCode) else {
+            throw APIClientError.statusCode(statusCode)
+        }
+        return .connected
     }
 }

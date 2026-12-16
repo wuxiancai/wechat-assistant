@@ -37,4 +37,11 @@ final class SSEParserTests: XCTestCase {
             [1, 2, 4, 8, 16, 30, 30, 30, 30]
         )
     }
+
+    func testSuccessfulResponseEmitsConnectedSignal() throws {
+        guard case .connected = try SSEClient.connectionEvent(statusCode: 200) else {
+            return XCTFail("SSE 200 response must confirm the connection")
+        }
+        XCTAssertThrowsError(try SSEClient.connectionEvent(statusCode: 503))
+    }
 }

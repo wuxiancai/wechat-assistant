@@ -420,6 +420,8 @@ final class AppViewModel: ObservableObject {
                     for try await event in await sseClient.events() {
                         guard accepts(scope) else { return }
                         switch event {
+                        case .connected:
+                            confirmLiveConnection()
                         case .message(let payload):
                             confirmLiveConnection()
                             let fresh = await showMessages(payload.messages, in: scope)
