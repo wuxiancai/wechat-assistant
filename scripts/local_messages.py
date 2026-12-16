@@ -148,9 +148,26 @@ def stores():
                   if not p.is_symlink() and (p / "db_storage/message").is_dir())
 
 
+def read_image(image, show_text):
+    if sys.platform != "darwin":
+        raise ValueError("本地图片识别需要 macOS。")
+    program = Path(__file__).with_name("recognize_image.swift")
+    proc = subprocess.run(["/usr/bin/swift", str(program), str(image.resolve())],
+                          stdout=subprocess.PIPE)
+    if proc.returncode:
+        sys.exit(proc.returncode)
+    regions = json.loads(proc.stdout)
+    print(json.dumps({"source": "local_image", "regions": len(regions),
+                      "characters": sum(map(len, regions))}))
+    if show_text:
+        for i, body in enumerate(regions, 1):
+            print(json.dumps({"region": i, "text": body}, ensure_ascii=False))
+
+
 def main():
     parser = argparse.ArgumentParser(prog="wechat-local", description=__doc__)
     source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--image", type=Path, help="离线识别指定的本地聊天图片，仅统计文字区域")
     source.add_argument("--list", action="store_true", help="仅列出本机库编号、分片数与文件头状态")
     source.add_argument("--store", type=int, help="按本次列表编号选择一套本机库")
     source.add_argument("--source", type=Path, help="一个授权的消息分片文件或其所在目录")
@@ -162,6 +179,12 @@ def main():
     parser.add_argument("--show-text", action="store_true", help="本机交互终端显示会话、发送者及正文")
     parser.add_argument("--self-id", help="当前账号 ID，用于判断收发方向")
     args = parser.parse_args()
+    if args.show_text and not sys.stdout.isatty():
+        parser.error("正文只能显示在本机交互终端")
+    if args.image is not None:
+        if args.recent is not None or args.follow or args.reset or args.encrypted or args.self_id:
+            parser.error("图片来源仅支持 --show-text，不支持数据库选项")
+        return read_image(args.image, args.show_text)
     if args.list:
         choices = stores()
         for index, directory in enumerate(choices, 1):
@@ -183,8 +206,6 @@ def main():
     else:
         path = args.source
     path = path.resolve(strict=True)
-    if args.show_text and not sys.stdout.isatty():
-        parser.error("正文只能显示在本机交互终端")
     password = None
     if args.encrypted:
         if not sys.stdin.isatty():

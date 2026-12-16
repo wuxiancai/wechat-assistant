@@ -34,3 +34,14 @@ python3 -m venv .venv
 ## 验证
 
 `./scripts/verify.sh` 检查依赖并用合成数据库运行回归测试，不需要登录微信。[代码复用与许可](third_party/README.md)。
+
+## 不使用数据库口令时读取本机聊天图片
+
+macOS 上可使用本机 Swift 和 [Apple Vision](https://developer.apple.com/documentation/vision/recognizing-text-in-images) 处理明确指定的本地图片。请只截取需要核验的正文区域。
+
+```sh
+./wechat-local --image "$HOME/Desktop/wechat-test.png"
+./wechat-local --image "$HOME/Desktop/wechat-test.png" --show-text
+```
+
+默认只返回文字区域数和字符数。第二条命令仅在本机交互终端展示识别文本。不会主动截屏、访问剪贴板、联网或保存识别结果。处理的是图片上的可见文字，可能有识别误差。区域数不能代表消息条数，无法由此得知消息标识、补读历史或监听全部会话。
