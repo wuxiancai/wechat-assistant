@@ -15,6 +15,7 @@ final class AppViewModel: ObservableObject {
             guard filter != oldValue else { return }
             if filter.keywordFilter != oldValue.keywordFilter {
                 MessageKeywordFilterStore.save(filter.keywordFilter)
+                unreadCount = 0
             }
             invalidateRemoteSearch()
         }
@@ -106,6 +107,11 @@ final class AppViewModel: ObservableObject {
 
     var activeMessageKeywordCount: Int {
         filter.keywordFilter.activeCount
+    }
+
+    var matchedMessageCount: Int {
+        guard filter.keywordFilter.isActive else { return 0 }
+        return messages.filter { filter.keywordFilter.matches(message: $0) }.count
     }
 
     var displayedMessages: [TimelineMessage] {
@@ -389,7 +395,7 @@ final class AppViewModel: ObservableObject {
                 let fresh = await showMessages(page.items, in: scope)
                 guard accepts(scope) else { return }
                 if hasLoadedInitialData {
-                    unreadCount += fresh.filter { $0.direction == .incoming }.count
+                    unreadCount += matchedIncomingCount(in: fresh)
                 }
                 if !page.paging.hasMore || page.items.isEmpty {
                     break
@@ -442,7 +448,7 @@ final class AppViewModel: ObservableObject {
                             let fresh = await showMessages(payload.messages, in: scope)
                             guard accepts(scope) else { return }
                             if !fresh.isEmpty {
-                                unreadCount += fresh.filter { $0.direction == .incoming }.count
+                                unreadCount += matchedIncomingCount(in: fresh)
                                 lastSyncDate = Date()
                             }
                         case .heartbeat:
@@ -466,5 +472,11 @@ final class AppViewModel: ObservableObject {
                 }
             }
         }
+    }
+
+    private func matchedIncomingCount(in messages: [TimelineMessage]) -> Int {
+        messages.filter {
+            $0.direction == .incoming && filter.keywordFilter.matches(message: $0)
+        }.count
     }
 }

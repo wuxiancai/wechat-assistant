@@ -79,6 +79,9 @@ struct TimelineMessage: Codable, Hashable, Identifiable, Sendable {
 
     var id: String { MessageIdentity.make(from: self) }
     var isGroup: Bool { talker.hasSuffix("@chatroom") }
+    var searchableText: String {
+        "\(snippet) \(senderDisplayName) \(talkerDisplayName)"
+    }
 
     enum CodingKeys: String, CodingKey {
         case sortSeq = "sort_seq"
@@ -396,9 +399,38 @@ enum KeywordMatchMode: String, CaseIterable, Codable, Identifiable, Sendable {
     }
 }
 
-struct MessageKeywordFilter: Codable, Equatable, Sendable {
+struct MessageKeywordFilter: Codable, Equatable, Hashable, Sendable {
     var mode: KeywordMatchMode = .any
     var conditions: [String] = Array(repeating: "", count: 4)
+    var groupOnly: Bool = true
+
+    init(
+        mode: KeywordMatchMode = .any,
+        conditions: [String] = Array(repeating: "", count: 4),
+        groupOnly: Bool = true
+    ) {
+        self.mode = mode
+        self.conditions = conditions
+        self.groupOnly = groupOnly
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case mode
+        case conditions
+        case groupOnly
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        mode = try container.decodeIfPresent(KeywordMatchMode.self, forKey: .mode) ?? .any
+        conditions = try container.decodeIfPresent([String].self, forKey: .conditions)
+            ?? Array(repeating: "", count: 4)
+        groupOnly = try container.decodeIfPresent(Bool.self, forKey: .groupOnly) ?? true
+    }
+
+    var isActive: Bool {
+        activeCount > 0
+    }
 
     var activeCount: Int {
         conditions.filter {
@@ -425,6 +457,13 @@ struct MessageKeywordFilter: Codable, Equatable, Sendable {
         case .all:
             return matches.allSatisfy { $0 }
         }
+    }
+
+    func matches(message: TimelineMessage) -> Bool {
+        if isActive && groupOnly && !message.isGroup {
+            return false
+        }
+        return matches(message.snippet)
     }
 }
 
@@ -454,16 +493,11 @@ struct MessageFilter: Equatable, Sendable {
             guard type.matches(message) else {
                 return false
             }
-            let haystack = [
-                message.snippet,
-                message.senderDisplayName,
-                message.talkerDisplayName,
-            ].joined(separator: " ")
-            guard keywordFilter.matches(haystack) else {
+            guard keywordFilter.matches(message: message) else {
                 return false
             }
             if !needle.isEmpty {
-                if !haystack.localizedCaseInsensitiveContains(needle) {
+                if !message.searchableText.localizedCaseInsensitiveContains(needle) {
                     return false
                 }
             }

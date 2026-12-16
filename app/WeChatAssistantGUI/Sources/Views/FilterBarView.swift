@@ -50,19 +50,26 @@ struct FilterBarView: View {
                 } label: {
                     Label(
                         model.activeMessageKeywordCount == 0
-                            ? "消息筛选"
-                            : "消息筛选 \(model.activeMessageKeywordCount)",
+                            ? "自动匹配"
+                            : "自动匹配 \(model.activeMessageKeywordCount)",
                         systemImage: "text.magnifyingglass"
                     )
                 }
                 .buttonStyle(.bordered)
-                .help("按多个关键词筛选消息，可切换 AND 或 OR")
+                .help("按自定义要求自动显示匹配的群消息")
                 .popover(isPresented: $showingMessageFilter, arrowEdge: .top) {
                     MessageFilterView(
                         filter: $model.filter.keywordFilter
                     ) {
                         model.filter.keywordFilter = MessageKeywordFilter()
                     }
+                }
+
+                if model.activeMessageKeywordCount > 0 {
+                    Text("\(model.matchedMessageCount) 条匹配")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .help("当前已加载消息中符合自动匹配条件的数量")
                 }
 
                 Spacer()

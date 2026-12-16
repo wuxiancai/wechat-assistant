@@ -16,7 +16,7 @@ struct MessageFilterView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("消息筛选")
+                Text("自动匹配消息")
                     .font(.headline)
                 Spacer()
                 Text(filter.activeCount == 0 ? "未启用条件" : "\(filter.activeCount) 个条件")
@@ -29,6 +29,10 @@ struct MessageFilterView: View {
             Divider()
 
             Form {
+                Section("消息范围") {
+                    Toggle("仅匹配群聊消息", isOn: $filter.groupOnly)
+                }
+
                 Section("组合方式") {
                     Picker("条件关系", selection: $filter.mode) {
                         ForEach(KeywordMatchMode.allCases) { mode in
@@ -93,6 +97,6 @@ struct MessageFilterView: View {
             }
             .padding(12)
         }
-        .frame(width: 440, height: 430)
+        .frame(width: 440, height: 475)
     }
 }

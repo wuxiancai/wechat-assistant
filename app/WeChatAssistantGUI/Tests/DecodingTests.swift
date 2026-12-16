@@ -97,9 +97,60 @@ final class DecodingTests: XCTestCase {
         XCTAssertFalse(keywordFilter.matches("出售 DDR5 深圳现货"))
     }
 
+    func testMessageKeywordFilterCanLimitToGroups() {
+        let privateMessage = makeMessage(snippet: "深圳出售 DDR5 64G")
+        let groupMessage = makeMessage(
+            talker: "team@chatroom",
+            isGroup: true,
+            snippet: "深圳出售 DDR5 64G"
+        )
+        let keywordFilter = MessageKeywordFilter(
+            mode: .any,
+            conditions: ["深圳", "", "", ""],
+            groupOnly: true
+        )
+
+        XCTAssertFalse(keywordFilter.matches(message: privateMessage))
+        XCTAssertTrue(keywordFilter.matches(message: groupMessage))
+        XCTAssertTrue(MessageKeywordFilter().matches(message: privateMessage))
+    }
+
+    func testMessageKeywordFilterUsesMessageBodyNotGroupName() {
+        let message = makeMessage(
+            talker: "shenzhen-group@chatroom",
+            isGroup: true,
+            snippet: "北京求购 DDR4"
+        )
+        let filter = MessageKeywordFilter(
+            mode: .any,
+            conditions: ["深圳", "", "", ""],
+            groupOnly: true
+        )
+        XCTAssertFalse(filter.matches(message: message))
+    }
+
+    func testLegacyKeywordFilterDecodeDefaultsToGroupsOnly() throws {
+        let data = Data(
+            """
+            {"mode":"all","conditions":["出售","DDR5","价格:2","深圳"]}
+            """.utf8
+        )
+        let filter = try JSONDecoder().decode(MessageKeywordFilter.self, from: data)
+        XCTAssertTrue(filter.groupOnly)
+        XCTAssertEqual(filter.conditions.count, 4)
+    }
+
     func testMessageFilterAppliesKeywordGroups() {
-        let matching = makeMessage(snippet: "深圳出售 DDR5 64G，价格:2XXXX")
-        let missing = makeMessage(snippet: "北京求购 DDR4")
+        let matching = makeMessage(
+            talker: "team@chatroom",
+            isGroup: true,
+            snippet: "深圳出售 DDR5 64G，价格:2XXXX"
+        )
+        let missing = makeMessage(
+            talker: "team@chatroom",
+            isGroup: true,
+            snippet: "北京求购 DDR4"
+        )
         let filter = MessageFilter(
             keywordFilter: MessageKeywordFilter(
                 mode: .all,

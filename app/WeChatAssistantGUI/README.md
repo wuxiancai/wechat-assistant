@@ -56,6 +56,7 @@ app/WeChatAssistantGUI/build/DerivedData/Build/Products/Debug/wechat_assistant.a
 - health、timeline、search 和 SSE 客户端
 - 断线重连、60 秒回补和稳定 ID 去重
 - 私聊、群聊、消息类型、会话和搜索筛选
+- 4 条件群消息自动匹配、AND/OR、同义词和规则持久化
 - 消息列表、详情检查器、复制正文
 - 后端版本校验、安装、服务复用和健康检查
 - SIP、Developer Tools、用户组、LLDB、Python、微信状态向导
