@@ -382,7 +382,7 @@ struct SearchCriteria: Equatable, Sendable {
     }
 }
 
-enum KeywordMatchMode: String, CaseIterable, Identifiable, Sendable {
+enum KeywordMatchMode: String, CaseIterable, Codable, Identifiable, Sendable {
     case any
     case all
 
@@ -396,7 +396,7 @@ enum KeywordMatchMode: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-struct MessageKeywordFilter: Equatable, Sendable {
+struct MessageKeywordFilter: Codable, Equatable, Sendable {
     var mode: KeywordMatchMode = .any
     var conditions: [String] = Array(repeating: "", count: 4)
 

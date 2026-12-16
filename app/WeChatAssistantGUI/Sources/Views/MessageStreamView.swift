@@ -8,15 +8,19 @@ struct MessageStreamView: View {
         let messages = model.displayedMessages
         let query = model.displayedSearchQuery
         let isSearching = !query.isEmpty
+        let isKeywordFiltering = model.activeMessageKeywordCount > 0
         Group {
             if messages.isEmpty {
                 ContentUnavailableView(
-                    isSearching ? "没有搜索结果" : "暂无消息",
-                    systemImage: isSearching ? "magnifyingglass" : "tray",
+                    emptyTitle(isSearching: isSearching, isKeywordFiltering: isKeywordFiltering),
+                    systemImage: isSearching
+                        ? "magnifyingglass"
+                        : isKeywordFiltering ? "text.magnifyingglass" : "tray",
                     description: Text(
-                        isSearching
-                            ? "尝试更短的关键词或清空筛选。"
-                            : "收到的新消息会实时显示在这里。"
+                        emptyDescription(
+                            isSearching: isSearching,
+                            isKeywordFiltering: isKeywordFiltering
+                        )
                     )
                 )
             } else {
@@ -49,10 +53,25 @@ struct MessageStreamView: View {
                     .onChange(of: model.isRemoteSearchActive) {
                         proxy.scrollTo(Self.topID, anchor: .top)
                     }
+                    .onChange(of: model.filter.keywordFilter) {
+                        proxy.scrollTo(Self.topID, anchor: .top)
+                    }
                 }
             }
         }
         .frame(maxHeight: .infinity)
+    }
+
+    private func emptyTitle(isSearching: Bool, isKeywordFiltering: Bool) -> String {
+        if isSearching { return "没有搜索结果" }
+        if isKeywordFiltering { return "暂无匹配消息" }
+        return "暂无消息"
+    }
+
+    private func emptyDescription(isSearching: Bool, isKeywordFiltering: Bool) -> String {
+        if isSearching { return "尝试更短的关键词或清空筛选。" }
+        if isKeywordFiltering { return "调整关键词，或切换 AND 与 OR 条件关系。" }
+        return "收到的新消息会实时显示在这里。"
     }
 }
 

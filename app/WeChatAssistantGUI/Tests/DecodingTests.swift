@@ -109,6 +109,22 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(filter.apply(to: [matching, missing]), [matching])
     }
 
+    func testMessageKeywordFilterPersistenceRoundTrip() throws {
+        let suiteName = "MessageKeywordFilterTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer {
+            defaults.removePersistentDomain(forName: suiteName)
+        }
+        let expected = MessageKeywordFilter(
+            mode: .all,
+            conditions: ["出售/销售", "DDR5", "价格:2", "深圳"]
+        )
+
+        MessageKeywordFilterStore.save(expected, defaults: defaults)
+
+        XCTAssertEqual(MessageKeywordFilterStore.load(defaults: defaults), expected)
+    }
+
     func testMessagePresentationSortsNewerTimeAndSequenceFirst() {
         let newest = makeMessage(snippet: "newest", time: 12, sequence: 1)
         let sameTimeEarlier = makeMessage(snippet: "earlier", time: 11, sequence: 9)

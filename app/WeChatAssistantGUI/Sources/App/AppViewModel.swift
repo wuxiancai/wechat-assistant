@@ -13,6 +13,9 @@ final class AppViewModel: ObservableObject {
     @Published var filter = MessageFilter() {
         didSet {
             guard filter != oldValue else { return }
+            if filter.keywordFilter != oldValue.keywordFilter {
+                MessageKeywordFilterStore.save(filter.keywordFilter)
+            }
             invalidateRemoteSearch()
         }
     }
@@ -56,6 +59,7 @@ final class AppViewModel: ObservableObject {
     }
 
     init() {
+        filter = MessageFilter(keywordFilter: MessageKeywordFilterStore.load())
         let backend = BackendManager()
         let apiClient = APIClient()
         self.backend = backend
@@ -72,6 +76,7 @@ final class AppViewModel: ObservableObject {
         store: MessageStore,
         setup: SetupCoordinator
     ) {
+        filter = MessageFilter(keywordFilter: MessageKeywordFilterStore.load())
         self.backend = backend
         self.apiClient = apiClient
         self.sseClient = sseClient
@@ -292,7 +297,13 @@ final class AppViewModel: ObservableObject {
         unreadCount = 0
         lastSyncDate = nil
         hasLoadedInitialData = false
-        resetFilters()
+        resetPresentationFilters()
+    }
+
+    private func resetPresentationFilters() {
+        filter = MessageFilter(keywordFilter: filter.keywordFilter)
+        searchCriteria = SearchCriteria()
+        clearSearch()
     }
 
     private func safeErrorDescription(_ error: Error) -> String {
