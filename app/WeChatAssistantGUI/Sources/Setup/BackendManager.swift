@@ -72,13 +72,14 @@ private final class ProcessHandle: @unchecked Sendable {
 }
 
 actor BackendManager {
+    static let managedPortBase = 9101
     static let metadataFallback = BackendMetadata(
         name: "wx-cli",
         version: "0.7.4",
         commit: "6da4a37873186155ca1f20aeffbb3a54ff9e157c",
-        builtAt: "2026-12-16",
+        builtAt: "2026-12-17",
         source: "https://github.com/pandorafuture/wx-cli",
-        binarySHA256: "44cfeba0f2a752b16b2dbf85ff681130759e1707e595ff8fe49475218b4cd1b5",
+        binarySHA256: "7cfb3b4c9f6cd8a5ae2bb4be0e5b6f6a7035fed11484e65ecf76dbd04c0eebbb",
         serverURL: "http://127.0.0.1:9100"
     )
 
@@ -144,47 +145,173 @@ actor BackendManager {
         return installedBinary
     }
 
-    func serverStatus() async throws -> ServerStatusReport {
+    func backendStatus() async throws -> BackendStatusResponse {
         let executable = try await installedExecutable()
         let result = try await runProcess(
             executable: executable,
-            arguments: ["server", "status", "--format", "json"],
+            arguments: ["status", "--format", "json"],
             timeout: .seconds(20)
         )
         guard result.status == 0 else {
             throw BackendManagerError.processFailed(result.stderr)
         }
-        let data = Data(result.stdout.utf8)
         do {
-            return try JSONDecoder().decode(ServerStatusReport.self, from: data)
+            return try JSONDecoder().decode(
+                BackendStatusResponse.self,
+                from: Data(result.stdout.utf8)
+            )
+        } catch {
+            throw BackendManagerError.processFailed("账号状态返回格式无效")
+        }
+    }
+
+    func discoverAccounts(refreshKeys: Bool = true) async throws -> BackendDiscoveryResult {
+        var status = try await backendStatus()
+        var keyScanError: String?
+        if refreshKeys && needsKeyScan(status) {
+            let executable = try await installedExecutable()
+            do {
+                let result = try await runProcess(
+                    executable: executable,
+                    arguments: ["key", "scan"],
+                    timeout: .seconds(180)
+                )
+                if result.status != 0 {
+                    keyScanError = "自动扫描密钥失败，退出码 \(result.status)"
+                }
+            } catch {
+                keyScanError = "自动扫描密钥失败"
+            }
+            status = try await backendStatus()
+        }
+        status = BackendStatusResponse(
+            wechatRunning: status.wechatRunning,
+            wechatPIDs: status.wechatPIDs,
+            wechatVersion: status.wechatVersion,
+            accounts: status.accounts.sorted { $0.accountID < $1.accountID }
+        )
+        return BackendDiscoveryResult(status: status, keyScanError: keyScanError)
+    }
+
+    func ensureAccountServer(
+        account: BackendAccountStatus,
+        port: Int
+    ) async throws -> ManagedAccountService {
+        let metadata = try await validateAndPrepareBackend()
+        if let reused = try? await reusableDefaultServer(account: account, metadata: metadata) {
+            return reused
+        }
+        let executable = try await installedExecutable()
+        let runtimeRoot = try accountRuntimeDirectory(accountID: account.accountID)
+        let existing = try await serverStatus(runtimeRoot: runtimeRoot)
+
+        let baseURL: URL
+        if existing.ready {
+            if let version = existing.cliVersion, !version.contains(metadata.version) {
+                throw BackendManagerError.serviceIncompatible(version)
+            }
+            if let current = existing.currentAccount, !matches(current, account: account) {
+                throw BackendManagerError.serviceIncompatible(
+                    "服务已绑定其他账号 \(current.name)"
+                )
+            }
+            guard let rawURL = existing.baseURL,
+                  let existingURL = URL(string: rawURL),
+                  LocalHTTPPolicy.permits(existingURL) else {
+                throw BackendManagerError.serviceIncompatible("现有服务地址无效")
+            }
+            baseURL = existingURL
+        } else {
+            let result = try await runProcess(
+                executable: executable,
+                arguments: [
+                    "server", "run",
+                    "--account", account.accountID,
+                    "--host", "127.0.0.1",
+                    "--port", String(port),
+                    "--poll-ms", "1000",
+                    "--runtime-root", runtimeRoot.path,
+                ],
+                timeout: .seconds(60)
+            )
+            guard result.status == 0 else {
+                throw BackendManagerError.processFailed(result.stderr)
+            }
+            guard let startedURL = URL(string: "http://127.0.0.1:\(port)"),
+                  LocalHTTPPolicy.permits(startedURL) else {
+                throw BackendManagerError.serviceNotReady
+            }
+            baseURL = startedURL
+        }
+        let client = APIClient(baseURL: baseURL)
+        let health = try await waitForHealth(client: client)
+        guard let currentAccount = health.currentAccount,
+              matches(currentAccount, account: account) else {
+            throw BackendManagerError.serviceIncompatible("服务账号与管理目标不一致")
+        }
+        return ManagedAccountService(
+            account: account,
+            baseURL: baseURL,
+            runtimeRoot: runtimeRoot
+        )
+    }
+
+    private func reusableDefaultServer(
+        account: BackendAccountStatus,
+        metadata: BackendMetadata
+    ) async throws -> ManagedAccountService? {
+        let existing = try await serverStatus(runtimeRoot: nil)
+        guard existing.ready,
+              let version = existing.cliVersion, version.contains(metadata.version),
+              let current = existing.currentAccount, matches(current, account: account),
+              let rawURL = existing.baseURL,
+              let baseURL = URL(string: rawURL),
+              LocalHTTPPolicy.permits(baseURL) else {
+            return nil
+        }
+        let health = try await APIClient(baseURL: baseURL).health()
+        guard health.ready,
+              let current = health.currentAccount,
+              matches(current, account: account) else {
+            return nil
+        }
+        return ManagedAccountService(
+            account: account,
+            baseURL: baseURL,
+            runtimeRoot: nil
+        )
+    }
+
+    private func serverStatus(runtimeRoot: URL?) async throws -> ServerStatusReport {
+        let executable = try await installedExecutable()
+        var arguments = ["server", "status", "--format", "json"]
+        if let runtimeRoot {
+            arguments.append(contentsOf: ["--runtime-root", runtimeRoot.path])
+        }
+        let result = try await runProcess(
+            executable: executable,
+            arguments: arguments,
+            timeout: .seconds(20)
+        )
+        guard result.status == 0 else {
+            throw BackendManagerError.processFailed(result.stderr)
+        }
+        do {
+            return try JSONDecoder().decode(
+                ServerStatusReport.self,
+                from: Data(result.stdout.utf8)
+            )
         } catch {
             throw BackendManagerError.processFailed("server status 返回格式无效")
         }
     }
 
-    func ensureServer(apiClient: APIClient) async throws -> HealthResponse {
-        let metadata = try await validateAndPrepareBackend()
-        let status = try await serverStatus()
-        if status.ready, let version = status.cliVersion, !version.contains(metadata.version) {
-            throw BackendManagerError.serviceIncompatible(version)
-        }
-        if !status.ready {
-            let executable = try await installedExecutable()
-            let result = try await runProcess(
-                executable: executable,
-                arguments: ["server", "run", "--poll-ms", "1000"],
-                timeout: .seconds(45)
-            )
-            guard result.status == 0 else {
-                throw BackendManagerError.processFailed(result.stderr)
-            }
-        }
-
+    private func waitForHealth(client: APIClient) async throws -> HealthResponse {
         let deadline = ContinuousClock.now + .seconds(30)
         var lastError: Error?
         while ContinuousClock.now < deadline {
             do {
-                let health = try await apiClient.health()
+                let health = try await client.health()
                 if health.ready {
                     return health
                 }
@@ -197,6 +324,40 @@ actor BackendManager {
             throw BackendManagerError.processFailed(lastError.localizedDescription)
         }
         throw BackendManagerError.serviceNotReady
+    }
+
+    private func needsKeyScan(_ status: BackendStatusResponse) -> Bool {
+        guard status.wechatRunning else { return false }
+        let cutoff = Int64(Date().timeIntervalSince1970) - 7 * 86_400
+        return status.accounts.contains { account in
+            !account.hasKey
+                && (account.isActive || (account.lastActivity ?? 0) >= cutoff)
+        }
+    }
+
+    private func matches(_ current: AccountInfo, account: BackendAccountStatus) -> Bool {
+        current.wxid == account.baseWxid || current.wxid == account.accountID
+    }
+
+    private func accountRuntimeDirectory(accountID: String) throws -> URL {
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "_-"))
+        let safeID = accountID.unicodeScalars.map { scalar in
+            allowed.contains(scalar) ? String(scalar) : "_"
+        }.joined()
+        let base = try fileManager.url(
+            for: .applicationSupportDirectory,
+            in: .userDomainMask,
+            appropriateFor: nil,
+            create: true
+        )
+        let directory = base
+            .appendingPathComponent("WeChatAssistantGUI/accounts/\(safeID)/server", isDirectory: true)
+        try fileManager.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
+        return directory
     }
 
     func runDiagnosticCommand(

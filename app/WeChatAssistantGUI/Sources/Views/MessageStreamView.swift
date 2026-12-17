@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct MessageStreamView: View {
-    @ObservedObject var model: AppViewModel
+    @ObservedObject var model: AccountRuntime
     private static let topID = "message-list-top"
 
     var body: some View {

@@ -28,6 +28,7 @@
 		CA71DD7B17D0F0862A36A065 /* ConnectionStatusView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACADA33F2AF16AA7B161CE3E /* ConnectionStatusView.swift */; };
 		CB2851C911A8D736A5634B00 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = FC061D37A7BDB536E6465872 /* LICENSE */; };
 		CC700BE9480163EF11E44FC7 /* MessageFilterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3862995ADF77FA54AA25BC19 /* MessageFilterView.swift */; };
+		D6EA0627C600A610442C4B37 /* AccountRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76F2F668CAE0C4D0D5DC0DFA /* AccountRuntime.swift */; };
 		DDADAC696CCC80CAAA0ECD6C /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2B2E585243E6E7E90215C12 /* Models.swift */; };
 		E2BDC05DB8ECCC13790A4899 /* SetupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2948D9F768A5F6A15A3A09 /* SetupTests.swift */; };
 		E6364CF1DF8DAE2CA75B9D22 /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB432FE5E1DB8FB8AC53E445 /* APIClient.swift */; };
@@ -53,6 +54,7 @@
 		628912BA203E2A5EC2BAA7F4 /* SetupCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupCoordinator.swift; sourceTree = "<group>"; };
 		64AB25164164D8B80E3C765F /* MessageKeywordFilterStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageKeywordFilterStore.swift; sourceTree = "<group>"; };
 		72FC207F45DF052AC7629D76 /* MessageStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageStoreTests.swift; sourceTree = "<group>"; };
+		76F2F668CAE0C4D0D5DC0DFA /* AccountRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountRuntime.swift; sourceTree = "<group>"; };
 		7BA9A199EEC084705BF872B9 /* MenuBarController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarController.swift; sourceTree = "<group>"; };
 		84D88B5EFB7E45A098663F5C /* WeChatAssistantGUIApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeChatAssistantGUIApp.swift; sourceTree = "<group>"; };
 		8942101E2718873C3435FC89 /* version.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = version.json; sourceTree = "<group>"; };
@@ -80,6 +82,7 @@
 		13FEA251325ED18FCADF93AD /* App */ = {
 			isa = PBXGroup;
 			children = (
+				76F2F668CAE0C4D0D5DC0DFA /* AccountRuntime.swift */,
 				D0F989D5712171F76B70375E /* AppViewModel.swift */,
 				7BA9A199EEC084705BF872B9 /* MenuBarController.swift */,
 				84D88B5EFB7E45A098663F5C /* WeChatAssistantGUIApp.swift */,
@@ -307,6 +310,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				E6364CF1DF8DAE2CA75B9D22 /* APIClient.swift in Sources */,
+				D6EA0627C600A610442C4B37 /* AccountRuntime.swift in Sources */,
 				EBDC892DFE959052CF9166C4 /* AppViewModel.swift in Sources */,
 				773B700F230C7DC3A53D8383 /* BackendManager.swift in Sources */,
 				CA71DD7B17D0F0862A36A065 /* ConnectionStatusView.swift in Sources */,

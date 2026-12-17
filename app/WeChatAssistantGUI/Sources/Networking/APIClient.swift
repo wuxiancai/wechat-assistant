@@ -22,7 +22,9 @@ enum APIClientError: LocalizedError {
 
 enum LocalHTTPPolicy {
     static func permits(_ url: URL) -> Bool {
-        url.scheme == "http" && url.host == "127.0.0.1" && url.port == 9100
+        url.scheme == "http"
+            && url.host == "127.0.0.1"
+            && (9100...9199).contains(url.port ?? 0)
             && url.user == nil && url.password == nil
     }
 }

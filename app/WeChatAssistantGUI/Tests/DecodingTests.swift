@@ -41,12 +41,62 @@ final class DecodingTests: XCTestCase {
         for value in [
             "https://example.invalid/",
             "http://127.0.0.1:9099/",
+            "http://127.0.0.1:9200/",
             "http://127.0.0.1.example.invalid:9100/",
             "http://user@127.0.0.1:9100/",
         ] {
             XCTAssertFalse(LocalHTTPPolicy.permits(try XCTUnwrap(URL(string: value))))
         }
-        XCTAssertTrue(LocalHTTPPolicy.permits(try XCTUnwrap(URL(string: "http://127.0.0.1:9100/"))))
+        for value in [
+            "http://127.0.0.1:9100/",
+            "http://127.0.0.1:9101/",
+            "http://127.0.0.1:9199/",
+        ] {
+            XCTAssertTrue(LocalHTTPPolicy.permits(try XCTUnwrap(URL(string: value))))
+        }
+    }
+
+    func testBackendStatusDecodeSupportsMultipleAccounts() throws {
+        let status = try APIClient.decode(
+            BackendStatusResponse.self,
+            from: Data(
+                """
+                {
+                  "wechat_running": true,
+                  "wechat_pids": [101, 202],
+                  "wechat_version": "4.2.1",
+                  "accounts": [
+                    {
+                      "account_id": "wxid_a_1111",
+                      "base_wxid": "wxid_a",
+                      "display_name": "账号 A",
+                      "has_key": true,
+                      "has_data_key": false,
+                      "enc_key_count": 3,
+                      "last_activity": 1800000100,
+                      "is_active": true
+                    },
+                    {
+                      "account_id": "wxid_b_2222",
+                      "base_wxid": "wxid_b",
+                      "display_name": null,
+                      "has_key": false,
+                      "has_data_key": false,
+                      "enc_key_count": 0,
+                      "last_activity": 1800000200,
+                      "is_active": false
+                    }
+                  ]
+                }
+                """.utf8
+            )
+        )
+        XCTAssertEqual(status.processCount, 2)
+        XCTAssertEqual(status.activeAccountCount, 1)
+        XCTAssertEqual(status.accounts.map(\.accountID), ["wxid_a_1111", "wxid_b_2222"])
+        XCTAssertTrue(status.accounts[0].isActive)
+        XCTAssertEqual(status.accounts[0].accountInfo.wxid, "wxid_a")
+        XCTAssertFalse(status.accounts[1].isActive)
     }
 
     func testDecodeErrorDoesNotExposeInputContents() {

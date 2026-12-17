@@ -80,6 +80,39 @@ final class MessageStoreTests: XCTestCase {
         XCTAssertEqual(cursor.lastReconciledTime, 0)
     }
 
+    func testSameBaseWxidDirectoriesUseSeparateCursorsAndDeduplication() async throws {
+        let suiteName = "MessageStoreTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let first = MessageStore(suiteName: suiteName)
+        let second = MessageStore(suiteName: suiteName)
+        await first.configure(account: "wxid_shared_aaaa")
+        await second.configure(account: "wxid_shared_bbbb")
+
+        let message = sampleMessage(time: 100, sequence: 1, text: "shared-content")
+        let firstFresh = await first.merge([message])
+        let secondFresh = await second.merge([message])
+        XCTAssertEqual(firstFresh.count, 1)
+        XCTAssertEqual(secondFresh.count, 1)
+
+        await first.markReconciled(150)
+        await second.markReconciled(175)
+
+        let reloadedFirst = MessageStore(suiteName: suiteName)
+        let reloadedSecond = MessageStore(suiteName: suiteName)
+        await reloadedFirst.configure(account: "wxid_shared_aaaa")
+        await reloadedSecond.configure(account: "wxid_shared_bbbb")
+        let firstCursor = await reloadedFirst.cursorSnapshot()
+        let secondCursor = await reloadedSecond.cursorSnapshot()
+        XCTAssertEqual(firstCursor.lastMessageTime, 100)
+        XCTAssertEqual(secondCursor.lastMessageTime, 100)
+        XCTAssertEqual(firstCursor.lastReconciledTime, 150)
+        XCTAssertEqual(secondCursor.lastReconciledTime, 175)
+        XCTAssertEqual(firstCursor.seenIDs.count, 1)
+        XCTAssertEqual(secondCursor.seenIDs.count, 1)
+    }
+
     private func sampleMessage(time: Int64, sequence: Int64, text: String) -> TimelineMessage {
         TimelineMessage(
             sortSeq: sequence,

@@ -29,6 +29,68 @@ struct HealthResponse: Codable, Sendable {
     }
 }
 
+struct BackendAccountStatus: Codable, Hashable, Identifiable, Sendable {
+    let accountID: String
+    let baseWxid: String
+    let displayName: String?
+    let hasKey: Bool
+    let hasDataKey: Bool
+    let encKeyCount: Int
+    let lastActivity: Int64?
+    let isActive: Bool
+
+    var id: String { accountID }
+
+    var accountInfo: AccountInfo {
+        AccountInfo(
+            wxid: baseWxid.isEmpty ? accountID : baseWxid,
+            name: displayName ?? accountID
+        )
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case accountID = "account_id"
+        case baseWxid = "base_wxid"
+        case displayName = "display_name"
+        case hasKey = "has_key"
+        case hasDataKey = "has_data_key"
+        case encKeyCount = "enc_key_count"
+        case lastActivity = "last_activity"
+        case isActive = "is_active"
+    }
+}
+
+struct BackendStatusResponse: Codable, Sendable {
+    let wechatRunning: Bool
+    let wechatPIDs: [Int]
+    let wechatVersion: String?
+    let accounts: [BackendAccountStatus]
+
+    var processCount: Int { wechatPIDs.count }
+    var activeAccountCount: Int { accounts.filter(\.isActive).count }
+
+    enum CodingKeys: String, CodingKey {
+        case wechatRunning = "wechat_running"
+        case wechatPIDs = "wechat_pids"
+        case wechatVersion = "wechat_version"
+        case accounts
+    }
+}
+
+struct BackendDiscoveryResult: Sendable {
+    let status: BackendStatusResponse
+    let keyScanError: String?
+}
+
+struct ManagedAccountService: Identifiable, Sendable {
+    let account: BackendAccountStatus
+    let baseURL: URL
+    let runtimeRoot: URL?
+
+    var id: String { account.id }
+    var accountInfo: AccountInfo { account.accountInfo }
+}
+
 struct Paging: Codable, Hashable, Sendable {
     let limit: Int
     let offset: Int

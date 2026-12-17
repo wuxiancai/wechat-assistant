@@ -33,7 +33,7 @@ Tests/
 开发环境需要 Xcode、XcodeGen 和本机同版本 `wx-cli`。
 
 ```sh
-./Scripts/build_app.sh
+WXCLI_BINARY_PATH=/path/to/wx-cli ./Scripts/build_app.sh
 ```
 
 构建产物：
@@ -58,6 +58,9 @@ app/WeChatAssistantGUI/build/DerivedData/Build/Products/Debug/wechat_assistant.a
 - 私聊、群聊、消息类型、会话和搜索筛选
 - 4 条件群消息自动匹配、AND/OR、同义词和规则持久化
 - 消息列表、详情检查器、复制正文
+- 多开微信进程发现、活跃账号映射和多账号侧栏
+- 每个账号独立的消息流、SSE 连接、去重游标和未读数
+- 复用兼容的 `127.0.0.1:9100` 服务，额外账号使用 `9101...9199`
 - 后端版本校验、安装、服务复用和健康检查
 - SIP、Developer Tools、用户组、LLDB、Python、微信状态向导
 - 未就绪时阻止显示消息
@@ -66,7 +69,7 @@ app/WeChatAssistantGUI/build/DerivedData/Build/Products/Debug/wechat_assistant.a
 
 ## 约束
 
-- 只访问 `http://127.0.0.1:9100`。
+- 只访问 `http://127.0.0.1:9100...9199` 的本机服务。
 - 不直接访问微信数据。
 - 不提供发送、回复或修改能力。
 - 不在日志中记录聊天正文。

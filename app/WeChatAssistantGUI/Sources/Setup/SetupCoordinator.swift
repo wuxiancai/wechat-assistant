@@ -7,17 +7,21 @@ final class SetupCoordinator: ObservableObject {
     @Published private(set) var isChecking = false
     @Published private(set) var completed = false
     @Published private(set) var account: AccountInfo?
+    @Published private(set) var discoveredAccounts: [BackendAccountStatus] = []
+    @Published private(set) var services: [ManagedAccountService] = []
+    @Published private(set) var accountErrors: [String: String] = [:]
+    @Published private(set) var keyScanError: String?
+    @Published private(set) var wechatProcessCount = 0
+    @Published private(set) var detectedWeChatVersion: String?
     @Published var selectedCheckID: SetupCheckID?
     @Published var showBlocker = false
     @Published var otherFeedback = ""
     @Published var lastError: String?
 
     private let backend: BackendManager
-    private let apiClient: APIClient
 
-    init(backend: BackendManager, apiClient: APIClient) {
+    init(backend: BackendManager) {
         self.backend = backend
-        self.apiClient = apiClient
     }
 
     var selectedCheck: SetupCheck? {
@@ -39,6 +43,12 @@ final class SetupCoordinator: ObservableObject {
         isChecking = true
         completed = false
         lastError = nil
+        discoveredAccounts = []
+        services = []
+        accountErrors = [:]
+        keyScanError = nil
+        wechatProcessCount = 0
+        detectedWeChatVersion = nil
         checks = SetupCheckID.allCases.map(Self.pendingCheck)
         update(.backend, state: .failed, summary: "正在校验")
         update(.sip, state: .failed, summary: "正在检查")
@@ -143,30 +153,75 @@ final class SetupCoordinator: ObservableObject {
 
     private func checkServiceAndData() async {
         do {
-            let health = try await backend.ensureServer(apiClient: apiClient)
-            account = health.currentAccount
-            replace(Self.wechatLoginCheck(account: health.currentAccount))
-            replace(Self.serviceReady(account: health.currentAccount))
-            replace(Self.healthReady(account: health.currentAccount))
+            let discovery = try await backend.discoverAccounts()
+            let accounts = discovery.status.accounts.sorted { $0.accountID < $1.accountID }
+            discoveredAccounts = accounts
+            wechatProcessCount = discovery.status.processCount
+            detectedWeChatVersion = discovery.status.wechatVersion
+            keyScanError = discovery.keyScanError
+            let readable = accounts.filter(\.hasKey)
+            guard !readable.isEmpty else {
+                throw BackendManagerError.processFailed(
+                    "未发现可读取的账号密钥。请保持微信登录并运行 wx-cli key scan。"
+                )
+            }
+
+            let now = Int64(Date().timeIntervalSince1970)
+            var started: [ManagedAccountService] = []
+            var errors: [String: String] = [:]
+            for (index, item) in accounts.enumerated() where item.hasKey {
+                do {
+                    let service = try await backend.ensureAccountServer(
+                        account: item,
+                        port: BackendManager.managedPortBase + min(index, 98)
+                    )
+                    _ = try await APIClient(baseURL: service.baseURL).timeline(
+                        since: now - 3_600,
+                        until: now,
+                        limit: 1
+                    )
+                    started.append(service)
+                } catch {
+                    errors[item.accountID] = error.localizedDescription
+                }
+            }
+            services = started
+            accountErrors = errors
+            guard let first = started.first else {
+                throw BackendManagerError.processFailed(
+                    errors.values.first ?? "账号服务未能启动"
+                )
+            }
+
+            let activeCount = accounts.filter(\.isActive).count
+            let activeWithoutKey = accounts.filter { $0.isActive && !$0.hasKey }.count
+            account = first.accountInfo
+            replace(Self.wechatLoginCheck(
+                account: first.accountInfo,
+                accessibleCount: started.count,
+                activeCount: activeCount,
+                processCount: discovery.status.processCount,
+                missingActiveCount: activeWithoutKey,
+                totalCount: accounts.count
+            ))
+            replace(Self.serviceReady(account: first.accountInfo, count: started.count))
+            replace(Self.healthReady(account: first.accountInfo, count: started.count))
+            replace(Self.timelineReady(count: started.count))
         } catch {
             let detail = error.localizedDescription
-            replace(Self.wechatLoginCheck(account: nil))
+            replace(Self.wechatLoginCheck(
+                account: nil,
+                accessibleCount: 0,
+                activeCount: discoveredAccounts.filter(\.isActive).count,
+                processCount: wechatProcessCount,
+                missingActiveCount: discoveredAccounts.filter {
+                    $0.isActive && !$0.hasKey
+                }.count,
+                totalCount: discoveredAccounts.count
+            ))
             replace(Self.serviceFailed(detail))
             replace(Self.healthFailed(detail))
             replace(Self.timelineFailed(detail))
-            return
-        }
-
-        do {
-            let now = Int64(Date().timeIntervalSince1970)
-            _ = try await apiClient.timeline(
-                since: now - 3_600,
-                until: now,
-                limit: 1
-            )
-            replace(Self.timelineReady())
-        } catch {
-            replace(Self.timelineFailed(error.localizedDescription))
         }
     }
 
@@ -366,12 +421,15 @@ final class SetupCoordinator: ObservableObject {
                 arguments: ["-x", "WeChat"],
                 timeout: .seconds(10)
             )
-            let running = result.status == 0
+            let pids = result.stdout
+                .split(whereSeparator: \.isWhitespace)
+                .compactMap { Int32($0) }
+            let running = result.status == 0 && !pids.isEmpty
             return SetupCheck(
                 id: .wechatProcess,
                 state: running ? .satisfied : .userActionRequired,
-                summary: running ? "微信正在运行" : "微信未运行",
-                why: "本机消息服务需要微信保持运行并完成同步。",
+                summary: running ? "检测到 \(pids.count) 个微信进程" : "微信未运行",
+                why: "本机消息服务需要所有需要读取的微信实例保持运行并完成同步。",
                 risk: "微信退出时无法读取新的本机消息。",
                 steps: running ? [] : [
                     "点击“打开微信”。",
@@ -427,11 +485,11 @@ final class SetupCoordinator: ObservableObject {
         )
     }
 
-    private static func serviceReady(account: AccountInfo?) -> SetupCheck {
+    private static func serviceReady(account: AccountInfo?, count: Int) -> SetupCheck {
         SetupCheck(
             id: .service,
             state: .satisfied,
-            summary: "本机服务已就绪",
+            summary: "\(count) 个账号服务已就绪",
             why: "GUI 通过本机 HTTP/SSE 服务读取消息。",
             risk: "服务中断时消息会暂停更新。",
             steps: [],
@@ -439,19 +497,41 @@ final class SetupCoordinator: ObservableObject {
         )
     }
 
-    private static func wechatLoginCheck(account: AccountInfo?) -> SetupCheck {
-        SetupCheck(
+    private static func wechatLoginCheck(
+        account: AccountInfo?,
+        accessibleCount: Int,
+        activeCount: Int,
+        processCount: Int,
+        missingActiveCount: Int,
+        totalCount: Int
+    ) -> SetupCheck {
+        let complete = account != nil && missingActiveCount == 0
+        let summary: String
+        if let account {
+            if missingActiveCount > 0 {
+                summary = "\(account.name) 可读 · \(activeCount) 个活跃账号中 \(missingActiveCount) 个缺少可用密钥"
+            } else {
+                summary = "\(account.name) 可读 · 检测到 \(processCount) 个微信进程，\(activeCount) 个活跃 / \(totalCount) 个账号，\(accessibleCount) 个可读"
+            }
+        } else {
+            summary = "尚未识别可读取的微信账号"
+        }
+        return SetupCheck(
             id: .wechatLogin,
-            state: account == nil ? .userActionRequired : .satisfied,
-            summary: account.map { "已识别当前账号：\($0.name)" } ?? "尚未识别当前登录账号",
-            why: "本机服务需要当前微信账号完成登录。",
-            risk: "未登录时无法读取消息。",
-            steps: account == nil ? [
+            state: complete ? .satisfied : .userActionRequired,
+            summary: summary,
+            why: "本机服务需要识别所有已登录微信账号，并为每个账号准备独立读取服务。",
+            risk: "活跃账号缺少可用密钥时，该账号的消息不会加载。",
+            steps: complete ? [] : (account == nil ? [
                 "打开微信。",
                 "完成登录并保持微信运行。",
                 "返回 App 点击“重新检测”。",
-            ] : [],
-            command: nil
+            ] : [
+                "保持所有需要读取的微信实例继续运行。",
+                "点击“重新检测”，让 App 重新扫描全部微信进程。",
+                "如果仍未恢复，在终端执行 wx-cli key scan 查看具体错误。",
+            ]),
+            command: complete ? nil : (account == nil ? nil : "wx-cli key scan")
         )
     }
 
@@ -487,11 +567,11 @@ final class SetupCoordinator: ObservableObject {
         command: nil
     )
 
-    private static func healthReady(account: AccountInfo?) -> SetupCheck {
+    private static func healthReady(account: AccountInfo?, count: Int) -> SetupCheck {
         SetupCheck(
             id: .health,
             state: .satisfied,
-            summary: account.map { "健康检查通过：\($0.name)" } ?? "健康检查通过",
+            summary: "\(count) 个账号健康检查通过",
             why: "确认后端、账号和接口均已就绪。",
             risk: "健康检查失败时不能显示消息。",
             steps: [],
@@ -521,11 +601,11 @@ final class SetupCoordinator: ObservableObject {
         command: nil
     )
 
-    private static func timelineReady() -> SetupCheck {
+    private static func timelineReady(count: Int) -> SetupCheck {
         SetupCheck(
             id: .timeline,
             state: .satisfied,
-            summary: "消息读取正常",
+            summary: "\(count) 个账号消息读取正常",
             why: "确认 GUI 可以读取 timeline。",
             risk: "读取失败时消息列表为空。",
             steps: [],

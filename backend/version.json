@@ -2,8 +2,8 @@
   "name": "wx-cli",
   "version": "0.7.4",
   "commit": "6da4a37873186155ca1f20aeffbb3a54ff9e157c",
-  "built_at": "2026-12-16",
+  "built_at": "2026-12-17",
   "source": "https://github.com/pandorafuture/wx-cli",
-  "binary_sha256": "44cfeba0f2a752b16b2dbf85ff681130759e1707e595ff8fe49475218b4cd1b5",
+  "binary_sha256": "7cfb3b4c9f6cd8a5ae2bb4be0e5b6f6a7035fed11484e65ecf76dbd04c0eebbb",
   "server_url": "http://127.0.0.1:9100"
 }

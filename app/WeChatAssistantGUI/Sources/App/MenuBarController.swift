@@ -23,6 +23,14 @@ struct MenuBarContent: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
+            Text(
+                "检测到 \(model.wechatProcessCount) 个微信进程 · \(model.activeDiscoveredAccountCount) 个活跃"
+            )
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Text("已发现 \(model.slots.count) 个账号，\(model.readableAccountCount) 个可读")
+                .font(.caption)
+                .foregroundStyle(.secondary)
 
             Divider()
 
@@ -34,7 +42,7 @@ struct MenuBarContent: View {
             .keyboardShortcut("o")
 
             Button("刷新消息") {
-                Task { await model.refresh() }
+                Task { await model.refreshAll() }
             }
 
             Button("运行条件与设置") {

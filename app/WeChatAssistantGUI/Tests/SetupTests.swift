@@ -28,4 +28,18 @@ final class SetupTests: XCTestCase {
         XCTAssertEqual(metadata.commit.count, 40)
         XCTAssertEqual(metadata.serverURL, "http://127.0.0.1:9100")
     }
+
+    func testBackendFallbackHashMatchesRepositoryPin() throws {
+        let versionURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("backend/version.json")
+        let metadata = try JSONDecoder().decode(
+            BackendMetadata.self,
+            from: Data(contentsOf: versionURL)
+        )
+        XCTAssertEqual(BackendManager.metadataFallback.binarySHA256, metadata.binarySHA256)
+    }
 }

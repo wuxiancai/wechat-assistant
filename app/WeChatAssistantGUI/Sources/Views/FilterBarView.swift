@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct FilterBarView: View {
-    @ObservedObject var model: AppViewModel
+    @ObservedObject var model: AccountRuntime
     @State private var showingMessageFilter = false
     @State private var showingSearchCriteria = false
 

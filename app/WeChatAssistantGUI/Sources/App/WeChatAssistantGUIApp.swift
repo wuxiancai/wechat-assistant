@@ -13,7 +13,7 @@ struct WeChatAssistantGUIApp: App {
         .commands {
             CommandGroup(after: .newItem) {
                 Button("刷新消息") {
-                    Task { await model.refresh() }
+                    Task { await model.refreshAll() }
                 }
                 .keyboardShortcut("r", modifiers: .command)
 
