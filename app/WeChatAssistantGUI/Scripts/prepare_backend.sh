@@ -12,12 +12,20 @@ if [ ! -f "$version_file" ] || [ ! -f "$license_file" ]; then
   exit 1
 fi
 
+backend_version=$(/usr/bin/python3 -c \
+  'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["version"])' \
+  "$version_file")
+vendor_binary="$repo_root/vendor/wx-cli/$backend_version/wx-cli"
+
 source_binary=${WXCLI_BINARY_PATH:-}
+if [ -z "$source_binary" ] && [ -x "$vendor_binary" ]; then
+  source_binary=$vendor_binary
+fi
 if [ -z "$source_binary" ]; then
   source_binary=$(command -v wx-cli || true)
 fi
 if [ -z "$source_binary" ] || [ ! -x "$source_binary" ]; then
-  echo "未找到 wx-cli；请设置 WXCLI_BINARY_PATH。" >&2
+  echo "未找到 wx-cli；请恢复仓库内置的 vendor/wx-cli/$backend_version/wx-cli，或设置 WXCLI_BINARY_PATH。" >&2
   exit 1
 fi
 

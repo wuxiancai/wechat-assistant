@@ -30,10 +30,11 @@ Tests/
 
 ## 构建
 
-开发环境需要 Xcode、XcodeGen 和本机同版本 `wx-cli`。
+开发环境需要 Xcode 和 XcodeGen。仓库内置固定版本
+`vendor/wx-cli/0.7.4/wx-cli`，全新克隆后可直接构建和打包。
 
 ```sh
-WXCLI_BINARY_PATH=/path/to/wx-cli ./Scripts/build_app.sh
+./Scripts/build_app.sh
 ```
 
 构建产物：
@@ -51,7 +52,7 @@ app/WeChatAssistantGUI/build/DerivedData/Build/Products/Debug/wechat_assistant.a
 正式打包并覆盖 `app/wechat_assistant.app`：
 
 ```sh
-WXCLI_BINARY_PATH=/path/to/wx-cli ./Scripts/package_app.sh
+./Scripts/package_app.sh
 ```
 
 打包脚本会自动查找本机 Apple Development 证书并签名，然后执行 `codesign --verify --deep --strict`。个人 Apple ID 证书不具备 Developer ID 公证，用户首次打开时需要按 [使用说明](../使用说明.md) 完成 macOS 授权。
@@ -62,7 +63,10 @@ WXCLI_BINARY_PATH=/path/to/wx-cli ./Scripts/package_app.sh
 app/wechat_assistant.app
 ```
 
-`prepare_backend.sh` 会把 PATH 中或 `WXCLI_BINARY_PATH` 指定的后端复制到 App Resources，并按 `backend/version.json` 校验 SHA-256。Release 打包不得从网络临时下载后端。
+`prepare_backend.sh` 按 `WXCLI_BINARY_PATH`、仓库内置
+`vendor/wx-cli/<version>/wx-cli`、PATH 的顺序选择后端，复制到 App
+Resources 后按 `backend/version.json` 校验 SHA-256。只有开发调试需要
+覆盖固定后端时才设置 `WXCLI_BINARY_PATH`。Release 打包不得从网络临时下载后端。
 
 ## 当前实现
 
