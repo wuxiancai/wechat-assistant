@@ -251,6 +251,50 @@ final class DecodingTests: XCTestCase {
         )
     }
 
+    func testRepeatedTextFromSameSenderIsDeduplicatedKeepingNewest() {
+        let older = makeMessage(
+            talker: "group-a@chatroom",
+            isGroup: true,
+            snippet: "2XX 找 SK 16G\n2R4 2133 MFR 包测",
+            time: 100,
+            sequence: 1,
+            sender: "wxid_seller"
+        )
+        let newer = makeMessage(
+            talker: "group-b@chatroom",
+            isGroup: true,
+            snippet: "2XX   找 SK 16G 2R4 2133 MFR 包测",
+            time: 200,
+            sequence: 2,
+            sender: "wxid_seller"
+        )
+        let otherSender = makeMessage(
+            talker: "group-a@chatroom",
+            isGroup: true,
+            snippet: older.snippet,
+            time: 150,
+            sequence: 3,
+            sender: "wxid_other"
+        )
+        let differentText = makeMessage(
+            talker: "group-b@chatroom",
+            isGroup: true,
+            snippet: "3XX 找 SK 16G 2R4 2400",
+            time: 120,
+            sequence: 4,
+            sender: "wxid_seller"
+        )
+
+        let result = MessagePresentation.deduplicatedBySenderAndContent(
+            MessagePresentation.newestFirst([older, newer, otherSender, differentText])
+        )
+        XCTAssertEqual(result.count, 3)
+        XCTAssertTrue(result.contains(where: { $0.id == newer.id }))
+        XCTAssertFalse(result.contains(where: { $0.id == older.id }))
+        XCTAssertTrue(result.contains(where: { $0.id == otherSender.id }))
+        XCTAssertTrue(result.contains(where: { $0.id == differentText.id }))
+    }
+
     func testMessageHighlightFindsAllCaseInsensitiveRanges() {
         let text = "🧪 ddr5，匹配 DDR5 和 dDr5"
         let ranges = MessagePresentation.matchRanges(in: text, query: " DDR5 ")
@@ -307,6 +351,11 @@ final class DecodingTests: XCTestCase {
     func testSearchCriteriaDefaultCountAndTimeBounds() {
         let criteria = SearchCriteria()
         XCTAssertEqual(criteria.activeConditionCount, 0)
+        XCTAssertEqual(criteria.timeRange, .day)
+        XCTAssertEqual(
+            criteria.since(now: 1_800_000_000),
+            1_800_000_000 - 86_400
+        )
         XCTAssertNil(SearchTimeRange.any.since(now: 1_800_000_000))
         XCTAssertEqual(
             SearchTimeRange.month.since(now: 1_800_000_000),
@@ -383,14 +432,16 @@ final class DecodingTests: XCTestCase {
         isGroup: Bool = false,
         snippet: String = "你好",
         time: Int64 = 1_800_000_000,
-        sequence: Int64 = 10
+        sequence: Int64 = 10,
+        sender: String? = nil,
+        msgType: UInt32 = 1
     ) -> TimelineMessage {
         TimelineMessage(
             sortSeq: sequence,
             serverID: 20,
-            msgType: 1,
+            msgType: msgType,
             subType: 0,
-            sender: talker,
+            sender: sender ?? talker,
             senderDisplayName: isGroup ? "群友" : "好友",
             talker: talker,
             talkerDisplayName: isGroup ? "群聊" : "好友",

@@ -530,7 +530,7 @@ enum SearchSortOrder: String, CaseIterable, Identifiable, Sendable {
 struct SearchCriteria: Equatable, Sendable {
     var sender: String = ""
     var direction: SearchDirection = .all
-    var timeRange: SearchTimeRange = .month
+    var timeRange: SearchTimeRange = .day
     var order: SearchSortOrder = .newest
     var customDuration: String = ""
 
@@ -551,7 +551,7 @@ struct SearchCriteria: Equatable, Sendable {
         var count = 0
         if !trimmedSender.isEmpty { count += 1 }
         if direction != .all { count += 1 }
-        if timeRange != .month { count += 1 }
+        if timeRange != .day { count += 1 }
         if order != .newest { count += 1 }
         return count
     }
@@ -706,6 +706,19 @@ enum MessagePresentation {
             if lhs.createTime != rhs.createTime { return lhs.createTime > rhs.createTime }
             if lhs.sortSeq != rhs.sortSeq { return lhs.sortSeq > rhs.sortSeq }
             return lhs.id > rhs.id
+        }
+    }
+
+    static func deduplicatedBySenderAndContent(
+        _ messages: [TimelineMessage]
+    ) -> [TimelineMessage] {
+        var seen = Set<String>()
+        return messages.filter { message in
+            guard message.msgType == 1 else { return true }
+            let normalized = SearchQuery.normalizedWhitespace(message.snippet).lowercased()
+            guard !normalized.isEmpty else { return true }
+            let sender = message.sender.isEmpty ? message.talker : message.sender
+            return seen.insert("\(sender)\u{1f}\(normalized)").inserted
         }
     }
 

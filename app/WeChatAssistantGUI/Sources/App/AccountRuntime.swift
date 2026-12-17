@@ -124,7 +124,10 @@ final class AccountRuntime: ObservableObject, Identifiable {
 
     var matchedMessageCount: Int {
         guard filter.keywordFilter.isActive else { return 0 }
-        return messages.filter { filter.keywordFilter.matches(message: $0) }.count
+        let matching = messages.filter { filter.keywordFilter.matches(message: $0) }
+        return MessagePresentation.deduplicatedBySenderAndContent(
+            MessagePresentation.newestFirst(matching)
+        ).count
     }
 
     var displayedMessages: [TimelineMessage] {
@@ -134,7 +137,8 @@ final class AccountRuntime: ObservableObject, Identifiable {
             displayFilter.localQuery = ""
         }
         let source = isRemoteSearchActive ? remoteSearchResults : messages
-        return MessagePresentation.newestFirst(displayFilter.apply(to: source))
+        let ordered = MessagePresentation.newestFirst(displayFilter.apply(to: source))
+        return MessagePresentation.deduplicatedBySenderAndContent(ordered)
     }
 
     var talkers: [(id: String, name: String)] {

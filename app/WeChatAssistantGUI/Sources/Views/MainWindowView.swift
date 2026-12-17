@@ -222,7 +222,9 @@ private struct AccountWorkspaceView: View {
                 MessageStreamView(model: runtime)
                     .frame(minWidth: 440)
                 if runtime.showInspector, let message = runtime.selectedMessage {
-                    MessageInspectorView(message: message)
+                    MessageInspectorView(message: message) {
+                        runtime.showInspector = false
+                    }
                         .frame(minWidth: 260, idealWidth: 300, maxWidth: 400)
                 }
             }

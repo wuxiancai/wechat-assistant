@@ -3,6 +3,7 @@ import SwiftUI
 
 struct MessageInspectorView: View {
     let message: TimelineMessage
+    let onClose: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -17,6 +18,12 @@ struct MessageInspectorView: View {
                     Label("复制正文", systemImage: "doc.on.doc")
                 }
                 .help("复制正文")
+
+                Button(action: onClose) {
+                    Label("关闭", systemImage: "xmark")
+                }
+                .help("关闭消息详情")
+                .accessibilityLabel("关闭消息详情")
             }
             .padding(14)
             Divider()
