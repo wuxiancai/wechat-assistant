@@ -66,4 +66,84 @@ final class SetupTests: XCTestCase {
             delegate.applicationShouldTerminateAfterLastWindowClosed(NSApplication.shared)
         )
     }
+
+    func testKeyScanTargetsOnlyActiveAccountsWhenActivityIsKnown() {
+        let now: Int64 = 1_800_000_000
+        let active = makeAccount(
+            id: "active",
+            hasKey: true,
+            isActive: true,
+            lastActivity: now
+        )
+        let inactiveRecent = makeAccount(
+            id: "inactive",
+            hasKey: false,
+            isActive: false,
+            lastActivity: now - 3_600
+        )
+        let knownActivity = BackendStatusResponse(
+            wechatRunning: true,
+            wechatPIDs: [101, 202],
+            wechatVersion: "4.2.1",
+            accounts: [active, inactiveRecent]
+        )
+        XCTAssertTrue(
+            BackendManager.accountsNeedingKeyScan(
+                in: knownActivity,
+                now: now
+            ).isEmpty
+        )
+
+        let activeWithoutKey = makeAccount(
+            id: "active-missing",
+            hasKey: false,
+            isActive: true,
+            lastActivity: now
+        )
+        let missingKey = BackendStatusResponse(
+            wechatRunning: true,
+            wechatPIDs: [101, 202],
+            wechatVersion: "4.2.1",
+            accounts: [activeWithoutKey, inactiveRecent]
+        )
+        XCTAssertEqual(
+            BackendManager.accountsNeedingKeyScan(
+                in: missingKey,
+                now: now
+            ).map(\.accountID),
+            ["active-missing"]
+        )
+
+        let fallback = BackendStatusResponse(
+            wechatRunning: true,
+            wechatPIDs: [101],
+            wechatVersion: "4.2.1",
+            accounts: [inactiveRecent]
+        )
+        XCTAssertEqual(
+            BackendManager.accountsNeedingKeyScan(
+                in: fallback,
+                now: now
+            ).map(\.accountID),
+            ["inactive"]
+        )
+    }
+
+    private func makeAccount(
+        id: String,
+        hasKey: Bool,
+        isActive: Bool,
+        lastActivity: Int64
+    ) -> BackendAccountStatus {
+        BackendAccountStatus(
+            accountID: id,
+            baseWxid: id,
+            displayName: id,
+            hasKey: hasKey,
+            hasDataKey: hasKey,
+            encKeyCount: 0,
+            lastActivity: lastActivity,
+            isActive: isActive
+        )
+    }
 }

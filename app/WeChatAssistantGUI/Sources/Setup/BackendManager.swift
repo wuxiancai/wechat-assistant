@@ -344,11 +344,24 @@ actor BackendManager {
     }
 
     private func needsKeyScan(_ status: BackendStatusResponse) -> Bool {
-        guard status.wechatRunning else { return false }
-        let cutoff = Int64(Date().timeIntervalSince1970) - 7 * 86_400
-        return status.accounts.contains { account in
-            !account.hasKey
-                && (account.isActive || (account.lastActivity ?? 0) >= cutoff)
+        !Self.accountsNeedingKeyScan(
+            in: status,
+            now: Int64(Date().timeIntervalSince1970)
+        ).isEmpty
+    }
+
+    nonisolated static func accountsNeedingKeyScan(
+        in status: BackendStatusResponse,
+        now: Int64
+    ) -> [BackendAccountStatus] {
+        guard status.wechatRunning else { return [] }
+        let active = status.accounts.filter(\.isActive)
+        if !active.isEmpty {
+            return active.filter { !$0.hasKey }
+        }
+        let cutoff = now - 7 * 86_400
+        return status.accounts.filter { account in
+            !account.hasKey && (account.lastActivity ?? 0) >= cutoff
         }
     }
 
