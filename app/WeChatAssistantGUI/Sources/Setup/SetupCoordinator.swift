@@ -21,6 +21,7 @@ final class SetupCoordinator: ObservableObject {
     @Published var lastError: String?
 
     private let backend: BackendManager
+    private var automaticRemediationsStarted: Set<SetupCheckID> = []
 
     init(backend: BackendManager) {
         self.backend = backend
@@ -117,11 +118,14 @@ final class SetupCoordinator: ObservableObject {
             markServiceChecksNotReady()
         }
 
-        completed = checks.allSatisfy { $0.state == .satisfied }
-        if !completed {
-            selectedCheckID = firstBlockingCheck?.id
-        }
         isChecking = false
+        completed = checks.allSatisfy { $0.state == .satisfied }
+        if completed {
+            automaticRemediationsStarted.removeAll()
+        } else {
+            selectedCheckID = firstBlockingCheck?.id
+            triggerAutomaticRemediationIfNeeded()
+        }
     }
 
     func presentBlocker(for id: SetupCheckID) {
@@ -138,35 +142,46 @@ final class SetupCoordinator: ObservableObject {
 
     func openWeChat() {
         let url = URL(fileURLWithPath: "/Applications/WeChat.app")
-        if FileManager.default.fileExists(atPath: url.path) {
-            NSWorkspace.shared.openApplication(
-                at: url,
-                configuration: NSWorkspace.OpenConfiguration()
-            ) { [weak self] _, error in
-                if let error {
-                    Task { @MainActor [weak self] in
-                        self?.lastError = error.localizedDescription
-                    }
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            lastError = "未找到 /Applications/WeChat.app，请先安装微信。"
+            return
+        }
+        NSWorkspace.shared.openApplication(
+            at: url,
+            configuration: NSWorkspace.OpenConfiguration()
+        ) { [weak self] _, error in
+            if let error {
+                Task { @MainActor [weak self] in
+                    self?.lastError = error.localizedDescription
                 }
             }
         }
     }
 
-    func openTerminalWithCommand(_ command: String) {
-        copyCommand(command)
-        let terminal = URL(
-            fileURLWithPath: "/System/Applications/Utilities/Terminal.app"
-        )
-        if FileManager.default.fileExists(atPath: terminal.path) {
-            NSWorkspace.shared.openApplication(
-                at: terminal,
-                configuration: NSWorkspace.OpenConfiguration()
-            )
-        } else {
-            NSWorkspace.shared.open(
-                URL(fileURLWithPath: "/Applications/Utilities/Terminal.app")
-            )
+    func openAuthorizationTerminal(for id: SetupCheckID) {
+        guard let command = Self.privilegedCommand(for: id),
+              let completionMessage = Self.authorizationCompletionMessage(for: id) else {
+            return
         }
+        do {
+            let scriptURL = try writeAuthorizationScript(
+                id: id,
+                command: command,
+                completionMessage: completionMessage
+            )
+            openScriptWithTerminal(scriptURL)
+        } catch {
+            lastError = "无法打开系统授权终端：\(error.localizedDescription)"
+        }
+    }
+
+    @discardableResult
+    func openWeChatForLogin() async -> Bool {
+        guard needsKeyExtraction else {
+            openWeChat()
+            return false
+        }
+        return await extractKey()
     }
 
     func openSIPGuide() {
@@ -186,11 +201,34 @@ final class SetupCoordinator: ObservableObject {
         completed = true
     }
 
+    func requestDeveloperToolsInstall() {
+        guard developerToolsInstallProcess == nil else { return }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/xcode-select")
+        process.arguments = ["--install"]
+        process.standardInput = FileHandle.nullDevice
+        process.terminationHandler = { [weak self] process in
+            let status = process.terminationStatus
+            Task { @MainActor [weak self] in
+                self?.developerToolsInstallProcess = nil
+                if status != 0 {
+                    self?.lastError = "系统工具安装授权未完成，退出码 \(status)，请按 macOS 提示重试。"
+                }
+            }
+        }
+        do {
+            try process.run()
+            developerToolsInstallProcess = process
+        } catch {
+            lastError = "无法打开系统工具安装授权：\(error.localizedDescription)"
+        }
+    }
+
     @discardableResult
-    func extractKey() async -> Bool {
+    private func extractKey() async -> Bool {
         guard !isExtractingKey, !isChecking else { return false }
         guard canExtractKey else {
-            lastError = "请先完成所有系统前置条件，再提取账号密钥。"
+            lastError = "请先完成所有系统前置条件，再打开微信登录。"
             return false
         }
         isExtractingKey = true
@@ -200,20 +238,169 @@ final class SetupCoordinator: ObservableObject {
             try await backend.extractKey(timeoutSeconds: 120)
             return true
         } catch {
-            lastError = "自动密钥提取未完成：\(error.localizedDescription)"
+            lastError = "准备微信登录未完成：\(error.localizedDescription)"
             return false
         }
     }
 
-    func requestDeveloperToolsInstall() {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/xcode-select")
-        process.arguments = ["--install"]
-        do {
-            try process.run()
-        } catch {
-            lastError = "无法打开开发工具安装授权：\(error.localizedDescription)"
+    nonisolated static func privilegedCommand(for id: SetupCheckID) -> String? {
+        switch id {
+        case .developerTools:
+            "/usr/bin/sudo /usr/sbin/DevToolsSecurity -enable"
+        case .developerGroup:
+            "/usr/bin/sudo /usr/bin/dscl . -append /Groups/_developer GroupMembership \"$(/usr/bin/id -un)\""
+        default:
+            nil
         }
+    }
+
+    nonisolated static func authorizationCompletionMessage(
+        for id: SetupCheckID
+    ) -> String? {
+        switch id {
+        case .developerTools:
+            "Developer Tools 已启用，请返回微信助手点击“重新检测”。"
+        case .developerGroup:
+            "已提交 _developer 组授权，请注销并重新登录 macOS 后返回微信助手。"
+        default:
+            nil
+        }
+    }
+
+    nonisolated static func authorizationScript(
+        command: String,
+        completionMessage: String
+    ) -> String {
+        """
+        #!/bin/zsh
+        clear
+        printf '%s\\n' '微信助手正在自动执行系统授权操作。'
+        printf '%s\\n' '如果终端提示输入密码，请输入当前 Mac 登录密码（输入时不会显示字符）。'
+        printf '\\n'
+        \(command)
+        status=$?
+        printf '\\n'
+        if [ "$status" -eq 0 ]; then
+          printf '%s\\n' '\(completionMessage)'
+          sleep 2
+        else
+          printf '操作未完成，退出码：%s。\\n' "$status"
+          read -k 1 "?按任意键关闭此窗口。"
+        fi
+        exit "$status"
+        """
+    }
+
+    private var developerToolsInstallProcess: Process?
+
+    private func writeAuthorizationScript(
+        id: SetupCheckID,
+        command: String,
+        completionMessage: String
+    ) throws -> URL {
+        let fileManager = FileManager.default
+        let base = try fileManager.url(
+            for: .applicationSupportDirectory,
+            in: .userDomainMask,
+            appropriateFor: nil,
+            create: true
+        )
+        let directory = base
+            .appendingPathComponent("WeChatAssistantGUI/scripts", isDirectory: true)
+        try fileManager.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
+        let scriptURL = directory
+            .appendingPathComponent("\(id.rawValue)-authorization.command")
+        let script = Self.authorizationScript(
+            command: command,
+            completionMessage: completionMessage
+        )
+        try Data(script.utf8).write(to: scriptURL, options: .atomic)
+        try fileManager.setAttributes(
+            [.posixPermissions: 0o700],
+            ofItemAtPath: scriptURL.path
+        )
+        return scriptURL
+    }
+
+    private func openScriptWithTerminal(_ scriptURL: URL) {
+        let preferred = URL(
+            fileURLWithPath: "/System/Applications/Utilities/Terminal.app"
+        )
+        let fallback = URL(
+            fileURLWithPath: "/Applications/Utilities/Terminal.app"
+        )
+        let terminal = FileManager.default.fileExists(atPath: preferred.path)
+            ? preferred
+            : fallback
+        guard FileManager.default.fileExists(atPath: terminal.path) else {
+            lastError = "未找到系统终端应用，无法执行系统授权。"
+            return
+        }
+        NSWorkspace.shared.open(
+            [scriptURL],
+            withApplicationAt: terminal,
+            configuration: NSWorkspace.OpenConfiguration()
+        ) { [weak self] _, error in
+            if let error {
+                Task { @MainActor [weak self] in
+                    self?.lastError = "无法打开系统终端：\(error.localizedDescription)"
+                }
+            }
+        }
+    }
+
+    private func triggerAutomaticRemediationIfNeeded() {
+        for check in checks where check.state == .satisfied {
+            automaticRemediationsStarted.remove(check.id)
+        }
+        guard let check = firstAutomatableBlockingCheck,
+              !automaticRemediationsStarted.contains(check.id) else {
+            return
+        }
+
+        switch check.id {
+        case .lldb, .python:
+            automaticRemediationsStarted.insert(check.id)
+            requestDeveloperToolsInstall()
+        case .developerTools:
+            if check.command == "xcode-select --install" {
+                automaticRemediationsStarted.insert(check.id)
+                requestDeveloperToolsInstall()
+            } else if Self.privilegedCommand(for: .developerTools) != nil {
+                automaticRemediationsStarted.insert(check.id)
+                openAuthorizationTerminal(for: .developerTools)
+            }
+        case .developerGroup:
+            if Self.privilegedCommand(for: .developerGroup) != nil {
+                automaticRemediationsStarted.insert(check.id)
+                openAuthorizationTerminal(for: .developerGroup)
+            }
+        default:
+            break
+        }
+    }
+
+    private var firstAutomatableBlockingCheck: SetupCheck? {
+        let dependencyOrder: [SetupCheckID] = [
+            .backend,
+            .sip,
+            .lldb,
+            .python,
+            .developerTools,
+            .developerGroup,
+        ]
+        for id in dependencyOrder {
+            if let check = checks.first(where: {
+                $0.id == id && $0.state != .satisfied
+            }) {
+                return check
+            }
+        }
+        return nil
     }
 
     private func checkServiceAndData() async {
@@ -397,11 +584,13 @@ final class SetupCoordinator: ObservableObject {
                 why: "首次运行需要系统调试工具支持。",
                 risk: "关闭时后端无法完成准备流程。",
                 steps: enabled ? [] : [
-                    "打开终端。",
-                    "执行下面的命令，并按系统提示完成管理员确认。",
-                    "返回 App 点击“重新检测”。",
+                    "点击“自动打开终端授权”，App 会自动打开终端并运行授权命令。",
+                    "在终端中输入当前 Mac 登录密码并按回车。",
+                    "完成后返回 App，点击“重新检测”。",
                 ],
-                command: enabled ? nil : "sudo DevToolsSecurity -enable"
+                command: enabled
+                    ? nil
+                    : Self.privilegedCommand(for: .developerTools)
             )
         } catch {
             return SetupCheck(
@@ -410,7 +599,10 @@ final class SetupCoordinator: ObservableObject {
                 summary: "无法读取 Developer Tools 状态",
                 why: "首次运行需要系统调试工具支持。",
                 risk: "状态未知时不能继续。",
-                steps: ["安装 Xcode 或 Xcode Command Line Tools。"],
+                steps: [
+                    "点击“自动安装系统工具”，按 macOS 弹窗完成安装。",
+                    "安装完成后返回 App，点击“重新检测”。",
+                ],
                 command: "xcode-select --install"
             )
         }
@@ -434,14 +626,14 @@ final class SetupCoordinator: ObservableObject {
                 why: "系统调试工具需要当前用户具备相应成员资格。",
                 risk: "未加入时首次运行流程会失败。",
                 steps: member ? [] : [
-                    "打开终端。",
-                    "执行管理员命令并完成系统确认。",
+                    "点击“自动打开终端授权”，App 会自动打开终端并运行授权命令。",
+                    "在终端中输入当前 Mac 登录密码并按回车。",
                     "注销并重新登录 macOS。",
-                    "返回 App 点击“重新检测”。",
+                    "重新打开 App 或点击“重新检测”。",
                 ],
                 command: member
                     ? nil
-                    : "sudo dscl . append /Groups/_developer GroupMembership \(user)"
+                    : Self.privilegedCommand(for: .developerGroup)
             )
         } catch {
             return SetupCheck(
@@ -478,9 +670,9 @@ final class SetupCoordinator: ObservableObject {
                 why: why,
                 risk: "缺少时首次运行流程无法继续。",
                 steps: available ? [] : [
-                    "打开终端。",
-                    "执行安装命令。",
-                    "完成安装后返回 App 点击“重新检测”。",
+                    "点击“自动安装系统工具”，App 会自动打开 macOS 安装弹窗。",
+                    "在系统弹窗中点击“安装”并等待完成。",
+                    "返回 App，点击“重新检测”。",
                 ],
                 command: available ? nil : command
             )
@@ -491,7 +683,10 @@ final class SetupCoordinator: ObservableObject {
                 summary: "\(id.title) 检测失败",
                 why: why,
                 risk: "状态未知时不能继续。",
-                steps: ["执行安装命令并重新检测。"],
+                steps: [
+                    "点击“自动安装系统工具”，按 macOS 提示完成安装。",
+                    "完成后返回 App，点击“重新检测”。",
+                ],
                 command: command
             )
         }
@@ -580,7 +775,7 @@ final class SetupCoordinator: ObservableObject {
         )
     }
 
-    private static func wechatLoginCheck(
+    nonisolated static func wechatLoginCheck(
         account: AccountInfo?,
         accessibleCount: Int,
         activeCount: Int,
@@ -606,9 +801,9 @@ final class SetupCoordinator: ObservableObject {
         } else if needsExtraction {
             steps = [
                 "确认前面的系统条件已全部满足。",
-                "点击“自动提取密钥”，App 会自动运行 wx-cli key extract --timeout 120。",
-                "微信会短暂退出并重新打开，请按提示登录需要读取的账号。",
-                "提取完成后 App 会自动重新检测并启动本机消息服务。",
+                "点击“打开微信登录”。",
+                "微信会短暂退出并自动重新打开，请在微信窗口中登录需要读取的账号。",
+                "完成后 App 会自动重新检测并启动本机消息服务。",
             ]
         } else {
             steps = [
@@ -622,9 +817,9 @@ final class SetupCoordinator: ObservableObject {
             state: complete ? .satisfied : .userActionRequired,
             summary: summary,
             why: "本机服务需要识别所有已登录微信账号，并在首次使用时准备数据库读取条件。",
-            risk: "自动提取密钥会短暂退出并重新打开微信，需要用户重新登录；不会发送或修改消息。",
+            risk: "打开微信登录会短暂退出并重新打开微信，需要用户重新登录；不会发送或修改消息。",
             steps: steps,
-            command: needsExtraction ? "wx-cli key extract --timeout 120" : nil
+            command: nil
         )
     }
 

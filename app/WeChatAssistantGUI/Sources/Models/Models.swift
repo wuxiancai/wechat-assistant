@@ -834,10 +834,10 @@ enum SetupCheckState: String, Codable, Sendable {
 enum SetupCheckID: String, CaseIterable, Identifiable, Sendable {
     case backend
     case sip
-    case developerTools
-    case developerGroup
     case lldb
     case python
+    case developerTools
+    case developerGroup
     case wechatProcess
     case wechatLogin
     case service

@@ -66,6 +66,47 @@ final class SetupTests: XCTestCase {
         )
     }
 
+    func testWeChatLoginUsesSingleOpenLoginAction() {
+        let check = SetupCoordinator.wechatLoginCheck(
+            account: nil,
+            accessibleCount: 0,
+            activeCount: 1,
+            processCount: 1,
+            missingActiveCount: 1,
+            totalCount: 1
+        )
+        let steps = check.steps.joined(separator: "\n")
+        XCTAssertTrue(steps.contains("打开微信登录"))
+        XCTAssertFalse(steps.contains("自动提取密钥"))
+        XCTAssertNil(check.command)
+    }
+
+    func testPrivilegedAuthorizationCommandsUseFixedAbsolutePaths() {
+        XCTAssertEqual(
+            SetupCoordinator.privilegedCommand(for: .developerTools),
+            "/usr/bin/sudo /usr/sbin/DevToolsSecurity -enable"
+        )
+        XCTAssertEqual(
+            SetupCoordinator.privilegedCommand(for: .developerGroup),
+            "/usr/bin/sudo /usr/bin/dscl . -append /Groups/_developer GroupMembership \"$(/usr/bin/id -un)\""
+        )
+        XCTAssertNil(SetupCoordinator.privilegedCommand(for: .lldb))
+        XCTAssertNil(SetupCoordinator.privilegedCommand(for: .sip))
+    }
+
+    func testAuthorizationScriptExecutesCommandWithoutClipboard() {
+        let command = "/usr/bin/sudo /usr/sbin/DevToolsSecurity -enable"
+        let script = SetupCoordinator.authorizationScript(
+            command: command,
+            completionMessage: "完成"
+        )
+        XCTAssertTrue(script.hasPrefix("#!/bin/zsh"))
+        XCTAssertTrue(script.contains(command))
+        XCTAssertTrue(script.contains("exit \"$status\""))
+        XCTAssertFalse(script.contains("pbcopy"))
+        XCTAssertFalse(script.contains("pbpaste"))
+    }
+
     @MainActor
     func testClosingLastWindowTerminatesApp() {
         let delegate = AppDelegate()

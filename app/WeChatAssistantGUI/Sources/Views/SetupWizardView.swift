@@ -149,24 +149,24 @@ struct SetupWizardView: View {
                                 }
                             }
                         }
-                        if let command = check.command {
+                        if check.id == .sip, let command = check.command {
                             commandBlock(command)
                         }
-                        if check.id == .wechatLogin, setup.needsKeyExtraction {
-                            extractionControls
+                        if check.id == .wechatLogin {
+                            wechatLoginControls
                         }
                         if check.id == .lldb || check.id == .python {
-                            Button("打开安装授权") {
-                                setup.requestDeveloperToolsInstall()
-                            }
-                            .help("打开 macOS 的 Xcode Command Line Tools 安装授权弹窗")
+                            installCommandLineToolsButton
                         }
-                        if check.id == .developerTools || check.id == .developerGroup,
-                           let command = check.command {
-                            Button("复制命令并打开终端") {
-                                setup.openTerminalWithCommand(command)
+                        if check.id == .developerTools {
+                            if check.command == "xcode-select --install" {
+                                installCommandLineToolsButton
+                            } else {
+                                authorizationTerminalButton(for: .developerTools)
                             }
-                            .help("命令已复制到剪贴板，请在终端中粘贴并按回车")
+                        }
+                        if check.id == .developerGroup {
+                            authorizationTerminalButton(for: .developerGroup)
                         }
                         HStack {
                             if check.id == .sip {
@@ -174,8 +174,7 @@ struct SetupWizardView: View {
                                     setup.openSIPGuide()
                                 }
                             }
-                            if check.id == .wechatProcess
-                                || (check.id == .wechatLogin && !setup.needsKeyExtraction) {
+                            if check.id == .wechatProcess {
                                 Button("打开微信") {
                                     setup.openWeChat()
                                 }
@@ -212,39 +211,66 @@ struct SetupWizardView: View {
         }
     }
 
-    private var extractionControls: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button {
-                Task {
-                    if await setup.extractKey() {
-                        await model.recheckSetup()
-                    }
+    @ViewBuilder
+    private var wechatLoginControls: some View {
+        Button {
+            Task {
+                if await setup.openWeChatForLogin() {
+                    await model.recheckSetup()
                 }
-            } label: {
-                Label(
-                    setup.isExtractingKey ? "正在提取密钥…" : "自动提取密钥",
-                    systemImage: "key.fill"
-                )
             }
-            .buttonStyle(.borderedProminent)
-            .disabled(!setup.canExtractKey || setup.isExtractingKey)
-            .help("自动运行内置 wx-cli 的 key extract，微信会短暂重启")
+        } label: {
+            Label(
+                setup.isExtractingKey ? "正在重新打开微信…" : "打开微信登录",
+                systemImage: "bubble.left.and.bubble.right"
+            )
+        }
+        .buttonStyle(.borderedProminent)
+        .disabled(
+            setup.isChecking
+                || setup.isExtractingKey
+                || (setup.needsKeyExtraction && !setup.canExtractKey)
+        )
+        .help(
+            setup.needsKeyExtraction
+                ? "App 会自动重启微信，请在弹出的微信窗口中完成登录"
+                : "打开微信并登录需要读取的账号"
+        )
 
-            if !setup.canExtractKey {
-                Text("请先完成上面的系统条件，再点击自动提取。")
+        if setup.needsKeyExtraction && !setup.canExtractKey {
+            Text("请先完成前面的系统条件。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        if setup.isExtractingKey {
+            HStack(spacing: 6) {
+                ProgressView()
+                    .controlSize(.small)
+                Text("微信会短暂重启，请在微信窗口中完成登录。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            if setup.isExtractingKey {
-                HStack(spacing: 6) {
-                    ProgressView()
-                        .controlSize(.small)
-                    Text("微信会短暂重启，请在弹出的微信窗口中完成登录。")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
         }
+    }
+
+    private var installCommandLineToolsButton: some View {
+        Button {
+            setup.requestDeveloperToolsInstall()
+        } label: {
+            Label("自动安装系统工具", systemImage: "arrow.down.circle")
+        }
+        .help("App 会自动调用 xcode-select --install 并打开系统安装弹窗")
+    }
+
+    private func authorizationTerminalButton(
+        for id: SetupCheckID
+    ) -> some View {
+        Button {
+            setup.openAuthorizationTerminal(for: id)
+        } label: {
+            Label("自动打开终端授权", systemImage: "terminal")
+        }
+        .help("App 会自动打开终端并运行固定授权命令；密码只在终端中输入")
     }
 
     private func commandBlock(_ command: String) -> some View {
@@ -319,7 +345,7 @@ struct SetupBlockerView: View {
                             Text(step)
                         }
                     }
-                    if let command = check.command {
+                    if check.id == .sip, let command = check.command {
                         HStack {
                             Text(command)
                                 .font(.system(.body, design: .monospaced))
@@ -332,57 +358,28 @@ struct SetupBlockerView: View {
                         .padding(10)
                         .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
                     }
-                    if check.id == .wechatLogin, setup.needsKeyExtraction {
-                        Button {
-                            Task {
-                                if await setup.extractKey() {
-                                    await model.recheckSetup()
-                                    if setup.completed {
-                                        setup.showBlocker = false
-                                        dismissWizard()
-                                        dismiss()
-                                    }
-                                }
-                            }
-                        } label: {
-                            Label(
-                                setup.isExtractingKey ? "正在提取密钥…" : "自动提取密钥",
-                                systemImage: "key.fill"
-                            )
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!setup.canExtractKey || setup.isExtractingKey)
-                        .help("自动运行内置 wx-cli 的 key extract，微信会短暂重启")
-                        if setup.isExtractingKey {
-                            HStack(spacing: 6) {
-                                ProgressView()
-                                    .controlSize(.small)
-                                Text("微信会短暂重启，请在弹出的微信窗口中完成登录。")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
+                    if check.id == .wechatLogin {
+                        wechatLoginButton
                     }
                     if check.id == .lldb || check.id == .python {
-                        Button("打开安装授权") {
-                            setup.requestDeveloperToolsInstall()
-                        }
-                        .help("打开 macOS 的 Xcode Command Line Tools 安装授权弹窗")
+                        installCommandLineToolsButton
                     }
-                    if check.id == .developerTools || check.id == .developerGroup,
-                       let command = check.command {
-                        Button("复制命令并打开终端") {
-                            setup.openTerminalWithCommand(command)
+                    if check.id == .developerTools {
+                        if check.command == "xcode-select --install" {
+                            installCommandLineToolsButton
+                        } else {
+                            authorizationTerminalButton(for: .developerTools)
                         }
-                        .help("命令已复制到剪贴板，请在终端中粘贴并按回车")
+                    }
+                    if check.id == .developerGroup {
+                        authorizationTerminalButton(for: .developerGroup)
                     }
                     if check.id == .sip {
                         Button("查看 Apple 官方说明") {
                             setup.openSIPGuide()
                         }
                     }
-                    if check.id == .wechatProcess
-                        || (check.id == .wechatLogin && !setup.needsKeyExtraction) {
+                    if check.id == .wechatProcess {
                         Button("打开微信") {
                             setup.openWeChat()
                         }
@@ -435,5 +432,75 @@ struct SetupBlockerView: View {
         } message: {
             Text(setup.lastError ?? "")
         }
+    }
+
+    @ViewBuilder
+    private var wechatLoginButton: some View {
+        Button {
+            Task {
+                if await setup.openWeChatForLogin() {
+                    await model.recheckSetup()
+                    finishIfCompleted()
+                }
+            }
+        } label: {
+            Label(
+                setup.isExtractingKey ? "正在重新打开微信…" : "打开微信登录",
+                systemImage: "bubble.left.and.bubble.right"
+            )
+        }
+        .buttonStyle(.borderedProminent)
+        .disabled(
+            setup.isChecking
+                || setup.isExtractingKey
+                || (setup.needsKeyExtraction && !setup.canExtractKey)
+        )
+        .help(
+            setup.needsKeyExtraction
+                ? "App 会自动重启微信，请在弹出的微信窗口中完成登录"
+                : "打开微信并登录需要读取的账号"
+        )
+
+        if setup.needsKeyExtraction && !setup.canExtractKey {
+            Text("请先完成前面的系统条件。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        if setup.isExtractingKey {
+            HStack(spacing: 6) {
+                ProgressView()
+                    .controlSize(.small)
+                Text("微信会短暂重启，请在微信窗口中完成登录。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var installCommandLineToolsButton: some View {
+        Button {
+            setup.requestDeveloperToolsInstall()
+        } label: {
+            Label("自动安装系统工具", systemImage: "arrow.down.circle")
+        }
+        .help("App 会自动调用 xcode-select --install 并打开系统安装弹窗")
+    }
+
+    private func authorizationTerminalButton(
+        for id: SetupCheckID
+    ) -> some View {
+        Button {
+            setup.openAuthorizationTerminal(for: id)
+        } label: {
+            Label("自动打开终端授权", systemImage: "terminal")
+        }
+        .help("App 会自动打开终端并运行固定授权命令；密码只在终端中输入")
+    }
+
+    private func finishIfCompleted() {
+        guard setup.completed else { return }
+        setup.showBlocker = false
+        dismissWizard()
+        dismiss()
     }
 }
