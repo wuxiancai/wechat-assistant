@@ -234,6 +234,7 @@ final class AccountRuntime: ObservableObject, Identifiable {
     }
 
     func stop() {
+        presentationID = UUID()
         sseTask?.cancel()
         sseTask = nil
     }
