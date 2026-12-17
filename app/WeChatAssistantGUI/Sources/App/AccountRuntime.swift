@@ -1,6 +1,32 @@
 import Combine
 import Foundation
 
+enum TimelineSyncPolicy {
+    static let initialWindow: Int64 = 86_400
+    static let catchUpLookback: Int64 = 60
+
+    static func initialSince(now: Int64) -> Int64 {
+        max(0, now - initialWindow)
+    }
+
+    static func catchUpSince(
+        now: Int64,
+        lastMessageTime: Int64,
+        lastReconciledTime: Int64,
+        initialLoadComplete: Bool
+    ) -> Int64 {
+        if !initialLoadComplete {
+            return lastMessageTime > 0
+                ? max(0, lastMessageTime - catchUpLookback)
+                : initialSince(now: now)
+        }
+        let watermark = max(lastMessageTime, lastReconciledTime)
+        return watermark > 0
+            ? max(0, watermark - catchUpLookback)
+            : initialSince(now: now)
+    }
+}
+
 @MainActor
 final class AccountRuntime: ObservableObject, Identifiable {
     let id: String
@@ -51,6 +77,7 @@ final class AccountRuntime: ObservableObject, Identifiable {
     private var sseTask: Task<Void, Never>?
     private var started = false
     private var hasLoadedInitialData = false
+    private var initialTimelineComplete = false
     private var presentationID = UUID()
     private var searchRequestID = UUID()
 
@@ -164,7 +191,7 @@ final class AccountRuntime: ObservableObject, Identifiable {
                 query: query,
                 since: searchCriteria.timeRange.since(now: now),
                 until: now,
-                limit: 100,
+                limit: 500,
                 chatType: filter.scope.searchValue,
                 inChat: filter.talker,
                 fromSender: sender.isEmpty ? nil : sender,
@@ -172,7 +199,9 @@ final class AccountRuntime: ObservableObject, Identifiable {
                 order: searchCriteria.order.apiValue
             )
             guard accepts(scope), searchRequestID == requestID else { return }
-            remoteSearchResults = response.items.map(\.timelineMessage)
+            remoteSearchResults = response.items
+                .map(\.timelineMessage)
+                .filter { SearchQuery.matches($0.snippet, query: query) }
             completedSearchQuery = query
             selectedMessage = nil
             showInspector = false
@@ -263,13 +292,20 @@ final class AccountRuntime: ObservableObject, Identifiable {
 
     private func loadInitialTimeline(in scope: PresentationScope) async {
         let now = Int64(Date().timeIntervalSince1970)
-        let since = now - 86_400
-        let succeeded = await loadTimeline(since: since, until: now, maximumPages: 10, in: scope)
+        let outcome = await loadTimeline(
+            since: TimelineSyncPolicy.initialSince(now: now),
+            until: now,
+            maximumPages: 100,
+            in: scope
+        )
         guard accepts(scope) else { return }
         hasLoadedInitialData = true
-        await store.markReconciled(now, forAccount: scope.accountID)
-        guard accepts(scope) else { return }
-        if succeeded {
+        initialTimelineComplete = outcome.complete
+        if outcome.complete {
+            await store.markReconciled(now, forAccount: scope.accountID)
+            guard accepts(scope) else { return }
+        }
+        if outcome.succeeded && outcome.complete {
             lastSyncDate = Date()
         }
         connectionState = .connecting
@@ -280,10 +316,10 @@ final class AccountRuntime: ObservableObject, Identifiable {
         until: Int64,
         maximumPages: Int,
         in scope: PresentationScope
-    ) async -> Bool {
+    ) async -> (succeeded: Bool, complete: Bool) {
         var offset = 0
         for _ in 0..<maximumPages {
-            guard accepts(scope) else { return false }
+            guard accepts(scope) else { return (false, false) }
             do {
                 let page = try await apiClient.timeline(
                     since: since,
@@ -293,18 +329,18 @@ final class AccountRuntime: ObservableObject, Identifiable {
                     order: "asc"
                 )
                 _ = await showMessages(page.items, in: scope)
-                guard accepts(scope) else { return false }
+                guard accepts(scope) else { return (false, false) }
                 if !page.paging.hasMore || page.items.isEmpty {
-                    break
+                    return (true, true)
                 }
                 offset += page.items.count
             } catch {
-                guard accepts(scope) else { return false }
+                guard accepts(scope) else { return (false, false) }
                 errorMessage = safeErrorDescription(error)
-                return false
+                return (false, false)
             }
         }
-        return true
+        return (true, false)
     }
 
     private func catchUp(showErrors: Bool, in scope: PresentationScope) async {
@@ -312,12 +348,15 @@ final class AccountRuntime: ObservableObject, Identifiable {
         let cursor = await store.cursorSnapshot()
         guard accepts(scope) else { return }
         let now = Int64(Date().timeIntervalSince1970)
-        let watermark = max(cursor.lastMessageTime, cursor.lastReconciledTime)
-        let since = watermark > 0
-            ? max(0, watermark - 60)
-            : now - 86_400
+        let since = TimelineSyncPolicy.catchUpSince(
+            now: now,
+            lastMessageTime: cursor.lastMessageTime,
+            lastReconciledTime: cursor.lastReconciledTime,
+            initialLoadComplete: initialTimelineComplete
+        )
         var offset = 0
-        for _ in 0..<20 {
+        var reachedEnd = false
+        for _ in 0..<100 {
             guard accepts(scope) else { return }
             do {
                 let page = try await apiClient.timeline(
@@ -333,6 +372,7 @@ final class AccountRuntime: ObservableObject, Identifiable {
                     unreadCount += matchedIncomingCount(in: fresh)
                 }
                 if !page.paging.hasMore || page.items.isEmpty {
+                    reachedEnd = true
                     break
                 }
                 offset += page.items.count
@@ -346,6 +386,8 @@ final class AccountRuntime: ObservableObject, Identifiable {
             }
         }
         guard accepts(scope) else { return }
+        guard reachedEnd else { return }
+        initialTimelineComplete = true
         await store.markReconciled(now, forAccount: scope.accountID)
         guard accepts(scope) else { return }
         lastSyncDate = Date()

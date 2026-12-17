@@ -132,6 +132,21 @@ final class DecodingTests: XCTestCase {
         XCTAssertTrue(filter.apply(to: [privateMessage, groupMessage]).isEmpty)
     }
 
+    func testSearchQueryRequiresAllCommaConditionsAndNormalizesWhitespace() {
+        let text = "深圳现货找\n成品 MT 16G 2RX4 2666 REG\n靓货报数"
+        XCTAssertTrue(SearchQuery.matches(text, query: "mt 16g 2rx4 2666 reg"))
+        XCTAssertTrue(SearchQuery.matches(text, query: "2666, REG"))
+        XCTAssertTrue(SearchQuery.matches(text, query: "深圳，2666"))
+        XCTAssertFalse(SearchQuery.matches(text, query: "2666, 760"))
+
+        let message = makeMessage(snippet: text)
+        var filter = MessageFilter(scope: .privateChat, localQuery: "2666,760")
+        XCTAssertTrue(filter.apply(to: [message]).isEmpty)
+
+        filter.localQuery = "mt 16g 2rx4 2666 reg，深圳"
+        XCTAssertEqual(filter.apply(to: [message]), [message])
+    }
+
     func testMessageKeywordFilterSupportsAnyAndAll() {
         var keywordFilter = MessageKeywordFilter(
             mode: .any,
@@ -242,6 +257,10 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(ranges.map { String(text[$0]) }, ["ddr5", "DDR5", "dDr5"])
         XCTAssertTrue(MessagePresentation.matchRanges(in: text, query: "   ").isEmpty)
         XCTAssertTrue(MessagePresentation.matchRanges(in: text, query: "DDR4").isEmpty)
+
+        let combined = "MT 16G 2666 REG 深圳"
+        let combinedRanges = MessagePresentation.matchRanges(in: combined, query: "16G,深圳")
+        XCTAssertEqual(combinedRanges.map { String(combined[$0]) }, ["16G", "深圳"])
     }
 
     func testSearchQueryItemsIncludeCustomConditions() {

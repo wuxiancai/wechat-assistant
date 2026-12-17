@@ -559,11 +559,33 @@ struct MessageFilter: Equatable, Sendable {
                 return false
             }
             if !needle.isEmpty {
-                if !message.searchableText.localizedCaseInsensitiveContains(needle) {
+                if !SearchQuery.matches(message.snippet, query: needle) {
                     return false
                 }
             }
             return true
+        }
+    }
+}
+
+enum SearchQuery {
+    static func conditions(from query: String) -> [String] {
+        query
+            .split(whereSeparator: { $0 == "," || $0 == "，" })
+            .map { normalizedWhitespace(String($0)) }
+            .filter { !$0.isEmpty }
+    }
+
+    static func normalizedWhitespace(_ text: String) -> String {
+        text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    static func matches(_ text: String, query: String) -> Bool {
+        let conditions = conditions(from: query)
+        guard !conditions.isEmpty else { return true }
+        let haystack = normalizedWhitespace(text)
+        return conditions.allSatisfy {
+            haystack.localizedCaseInsensitiveContains($0)
         }
     }
 }
@@ -578,7 +600,31 @@ enum MessagePresentation {
     }
 
     static func matchRanges(in text: String, query: String) -> [Range<String.Index>] {
-        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let conditions = SearchQuery.conditions(from: query)
+        guard !conditions.isEmpty else { return [] }
+        var ranges: [Range<String.Index>] = []
+        for condition in conditions {
+            let direct = allRanges(of: condition, in: text)
+            if !direct.isEmpty {
+                ranges.append(contentsOf: direct)
+                continue
+            }
+            for term in condition.split(whereSeparator: \.isWhitespace) {
+                ranges.append(contentsOf: allRanges(of: String(term), in: text))
+            }
+        }
+        var unique: [Range<String.Index>] = []
+        for range in ranges.sorted(by: { $0.lowerBound < $1.lowerBound })
+        where !unique.contains(range) {
+            unique.append(range)
+        }
+        return unique
+    }
+
+    private static func allRanges(
+        of query: String,
+        in text: String
+    ) -> [Range<String.Index>] {
         guard !query.isEmpty else { return [] }
         var ranges: [Range<String.Index>] = []
         var next = text.startIndex

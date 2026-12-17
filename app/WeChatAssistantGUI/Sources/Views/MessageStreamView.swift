@@ -69,7 +69,7 @@ struct MessageStreamView: View {
     }
 
     private func emptyDescription(isSearching: Bool, isKeywordFiltering: Bool) -> String {
-        if isSearching { return "尝试更短的关键词或清空筛选。" }
+        if isSearching { return "尝试缩短关键词；多个条件可用逗号分隔并要求同时满足。" }
         if isKeywordFiltering { return "调整关键词，或切换 AND 与 OR 条件关系。" }
         return "收到的新消息会实时显示在这里。"
     }

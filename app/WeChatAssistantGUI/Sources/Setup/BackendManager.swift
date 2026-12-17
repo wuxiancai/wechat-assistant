@@ -73,19 +73,21 @@ private final class ProcessHandle: @unchecked Sendable {
 
 actor BackendManager {
     static let managedPortBase = 9101
+    static let managedPortMax = 9199
     static let metadataFallback = BackendMetadata(
         name: "wx-cli",
         version: "0.7.4",
         commit: "6da4a37873186155ca1f20aeffbb3a54ff9e157c",
         builtAt: "2026-12-17",
         source: "https://github.com/pandorafuture/wx-cli",
-        binarySHA256: "7cfb3b4c9f6cd8a5ae2bb4be0e5b6f6a7035fed11484e65ecf76dbd04c0eebbb",
+        binarySHA256: "6a63cee49e0169416e47a5e6a4fb522d249676549e862728b51ebc368406a20d",
         serverURL: "http://127.0.0.1:9100"
     )
 
     private let fileManager = FileManager.default
     private var installedBinary: URL?
     private var metadata: BackendMetadata?
+    private var installedVersionSignature: String?
 
     func validateAndPrepareBackend() async throws -> BackendMetadata {
         if let metadata, installedBinary != nil {
@@ -134,6 +136,7 @@ actor BackendManager {
         }
         self.metadata = metadata
         installedBinary = destination
+        installedVersionSignature = Self.normalizedVersionSignature(result.stdout)
         return metadata
     }
 
@@ -202,13 +205,21 @@ actor BackendManager {
             return reused
         }
         let executable = try await installedExecutable()
-        let runtimeRoot = try accountRuntimeDirectory(accountID: account.accountID)
+        let expectedVersion = installedVersionSignature ?? metadata.version
+        let runtimeRoot = try accountRuntimeDirectory(
+            accountID: account.accountID,
+            versionSignature: expectedVersion
+        )
         let existing = try await serverStatus(runtimeRoot: runtimeRoot)
 
         let baseURL: URL
         if existing.ready {
-            if let version = existing.cliVersion, !version.contains(metadata.version) {
-                throw BackendManagerError.serviceIncompatible(version)
+            if let version = existing.cliVersion {
+                if !version.contains(metadata.version) || version != expectedVersion {
+                    throw BackendManagerError.serviceIncompatible(
+                        "当前 \(version)，目标 \(expectedVersion)"
+                    )
+                }
             }
             if let current = existing.currentAccount, !matches(current, account: account) {
                 throw BackendManagerError.serviceIncompatible(
@@ -222,13 +233,16 @@ actor BackendManager {
             }
             baseURL = existingURL
         } else {
+            guard let actualPort = await availableManagedPort(preferred: port) else {
+                throw BackendManagerError.serviceNotReady
+            }
             let result = try await runProcess(
                 executable: executable,
                 arguments: [
                     "server", "run",
                     "--account", account.accountID,
                     "--host", "127.0.0.1",
-                    "--port", String(port),
+                    "--port", String(actualPort),
                     "--poll-ms", "1000",
                     "--runtime-root", runtimeRoot.path,
                 ],
@@ -237,7 +251,7 @@ actor BackendManager {
             guard result.status == 0 else {
                 throw BackendManagerError.processFailed(result.stderr)
             }
-            guard let startedURL = URL(string: "http://127.0.0.1:\(port)"),
+            guard let startedURL = URL(string: "http://127.0.0.1:\(actualPort)"),
                   LocalHTTPPolicy.permits(startedURL) else {
                 throw BackendManagerError.serviceNotReady
             }
@@ -261,8 +275,11 @@ actor BackendManager {
         metadata: BackendMetadata
     ) async throws -> ManagedAccountService? {
         let existing = try await serverStatus(runtimeRoot: nil)
+        let expectedVersion = installedVersionSignature ?? metadata.version
         guard existing.ready,
-              let version = existing.cliVersion, version.contains(metadata.version),
+              let version = existing.cliVersion,
+              version.contains(metadata.version),
+              version == expectedVersion,
               let current = existing.currentAccount, matches(current, account: account),
               let rawURL = existing.baseURL,
               let baseURL = URL(string: rawURL),
@@ -339,9 +356,43 @@ actor BackendManager {
         current.wxid == account.baseWxid || current.wxid == account.accountID
     }
 
-    private func accountRuntimeDirectory(accountID: String) throws -> URL {
+    private func availableManagedPort(preferred: Int) async -> Int? {
+        let start = (Self.managedPortBase...Self.managedPortMax).contains(preferred)
+            ? preferred
+            : Self.managedPortBase
+        let candidates = Array(start...Self.managedPortMax)
+            + Array(Self.managedPortBase..<start)
+        for candidate in candidates {
+            if await isPortAvailable(candidate) {
+                return candidate
+            }
+        }
+        return nil
+    }
+
+    private func isPortAvailable(_ port: Int) async -> Bool {
+        do {
+            let result = try await runProcess(
+                executable: URL(fileURLWithPath: "/usr/sbin/lsof"),
+                arguments: ["-nP", "-iTCP:\(port)", "-sTCP:LISTEN", "-t"],
+                timeout: .seconds(5)
+            )
+            return result.status != 0
+                && result.stdout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        } catch {
+            return true
+        }
+    }
+
+    private func accountRuntimeDirectory(
+        accountID: String,
+        versionSignature: String
+    ) throws -> URL {
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "_-"))
         let safeID = accountID.unicodeScalars.map { scalar in
+            allowed.contains(scalar) ? String(scalar) : "_"
+        }.joined()
+        let safeVersion = versionSignature.unicodeScalars.map { scalar in
             allowed.contains(scalar) ? String(scalar) : "_"
         }.joined()
         let base = try fileManager.url(
@@ -351,7 +402,10 @@ actor BackendManager {
             create: true
         )
         let directory = base
-            .appendingPathComponent("WeChatAssistantGUI/accounts/\(safeID)/server", isDirectory: true)
+            .appendingPathComponent(
+                "WeChatAssistantGUI/accounts/\(safeID)/server-\(safeVersion)",
+                isDirectory: true
+            )
         try fileManager.createDirectory(
             at: directory,
             withIntermediateDirectories: true,
@@ -447,6 +501,19 @@ actor BackendManager {
         #else
         throw BackendManagerError.metadataMissing
         #endif
+    }
+
+    nonisolated static func normalizedVersionSignature(_ output: String) -> String {
+        let firstLine = output
+            .split(whereSeparator: \.isNewline)
+            .first
+            .map(String.init)
+            ?? output
+        let trimmed = firstLine.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.hasPrefix("wx-cli ") {
+            return String(trimmed.dropFirst("wx-cli ".count))
+        }
+        return trimmed
     }
 
     private func locateSourceBinary() async throws -> URL {

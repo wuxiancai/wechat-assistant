@@ -42,4 +42,19 @@ final class SetupTests: XCTestCase {
         )
         XCTAssertEqual(BackendManager.metadataFallback.binarySHA256, metadata.binarySHA256)
     }
+
+    func testBackendVersionSignatureNormalization() {
+        XCTAssertEqual(
+            BackendManager.normalizedVersionSignature(
+                "wx-cli 0.7.4 (6da4a37 2026-12-17)\n"
+            ),
+            "0.7.4 (6da4a37 2026-12-17)"
+        )
+        XCTAssertEqual(
+            BackendManager.normalizedVersionSignature(
+                "0.7.4 (6da4a37 2026-12-16)"
+            ),
+            "0.7.4 (6da4a37 2026-12-16)"
+        )
+    }
 }

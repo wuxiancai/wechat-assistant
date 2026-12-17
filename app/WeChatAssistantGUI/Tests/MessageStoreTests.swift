@@ -113,6 +113,39 @@ final class MessageStoreTests: XCTestCase {
         XCTAssertEqual(secondCursor.seenIDs.count, 1)
     }
 
+    func testCatchUpDoesNotTrustStaleReconciledTimeBeforeInitialLoadCompletes() {
+        let now: Int64 = 1_800_000_000
+        let lastMessage = now - 7 * 3_600
+
+        XCTAssertEqual(
+            TimelineSyncPolicy.catchUpSince(
+                now: now,
+                lastMessageTime: lastMessage,
+                lastReconciledTime: now,
+                initialLoadComplete: false
+            ),
+            lastMessage - 60
+        )
+        XCTAssertEqual(
+            TimelineSyncPolicy.catchUpSince(
+                now: now,
+                lastMessageTime: lastMessage,
+                lastReconciledTime: now,
+                initialLoadComplete: true
+            ),
+            now - 60
+        )
+        XCTAssertEqual(
+            TimelineSyncPolicy.catchUpSince(
+                now: now,
+                lastMessageTime: 0,
+                lastReconciledTime: now,
+                initialLoadComplete: false
+            ),
+            now - 86_400
+        )
+    }
+
     private func sampleMessage(time: Int64, sequence: Int64, text: String) -> TimelineMessage {
         TimelineMessage(
             sortSeq: sequence,

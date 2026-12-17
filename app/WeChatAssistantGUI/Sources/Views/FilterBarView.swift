@@ -107,7 +107,7 @@ struct FilterBarView: View {
                 }
 
                 TextField(
-                    "输入关键词",
+                    "输入关键词，多个条件用逗号分隔",
                     text: Binding(
                         get: { model.searchText },
                         set: {
@@ -126,7 +126,7 @@ struct FilterBarView: View {
                 } label: {
                     Label("搜索消息", systemImage: "magnifyingglass")
                 }
-                .help("按当前关键词和搜索条件搜索")
+                .help("搜索消息；逗号分隔的多个条件需要同时满足")
                 .disabled(model.searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
                 if !model.searchText.isEmpty || model.isRemoteSearchActive {
