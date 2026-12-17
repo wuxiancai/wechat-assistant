@@ -85,7 +85,7 @@ struct MessageRowView: View {
             avatar
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
-                    Text(highlighted(headerTitle))
+                    Text(headerTitle)
                         .font(.callout.weight(.semibold))
                         .lineLimit(1)
                     Image(systemName: message.systemImage)

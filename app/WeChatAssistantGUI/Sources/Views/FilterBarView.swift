@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct FilterBarView: View {
@@ -106,20 +107,18 @@ struct FilterBarView: View {
                     )
                 }
 
-                TextField(
-                    "输入关键词，多个条件用逗号分隔",
+                SearchQueryField(
                     text: Binding(
                         get: { model.searchText },
                         set: {
                             model.searchText = $0
                             model.filter.localQuery = $0
                         }
-                    )
+                    ),
+                    onSubmit: {
+                        Task { await model.submitSearch() }
+                    }
                 )
-                .textFieldStyle(.roundedBorder)
-                .onSubmit {
-                    Task { await model.submitSearch() }
-                }
 
                 Button {
                     Task { await model.submitSearch() }
@@ -148,5 +147,47 @@ struct FilterBarView: View {
             return "全部会话"
         }
         return model.talkers.first(where: { $0.id == id })?.name ?? "当前会话"
+    }
+}
+
+private struct SearchQueryField: View {
+    @Binding var text: String
+    let onSubmit: () -> Void
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            TextField("", text: $text)
+                .textFieldStyle(.plain)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .focused($isFocused)
+                .onSubmit(onSubmit)
+                .accessibilityLabel("搜索消息正文；输入关键词，多个条件用逗号分隔")
+
+            Text("输入关键词，多个条件用逗号分隔")
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 8)
+        .frame(minHeight: 24)
+        .background(
+            RoundedRectangle(cornerRadius: 5)
+                .fill(Color(nsColor: .textBackgroundColor))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 5)
+                .stroke(
+                    isFocused ? Color.accentColor : Color(nsColor: .separatorColor),
+                    lineWidth: isFocused ? 2 : 1
+                )
+        )
+        .contentShape(Rectangle())
+        .onTapGesture {
+            isFocused = true
+        }
     }
 }
