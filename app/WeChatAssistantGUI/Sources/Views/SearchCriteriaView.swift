@@ -87,6 +87,7 @@ struct SearchCriteriaView: View {
                             Text(value.title).tag(value)
                         }
                     }
+                    .help("从当前时间向前滚动计算，不按自然日 0 点截断")
 
                     if criteria.timeRange == .custom {
                         TextField("例如：2小时、2天", text: $criteria.customDuration)

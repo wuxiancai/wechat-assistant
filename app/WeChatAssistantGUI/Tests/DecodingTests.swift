@@ -431,6 +431,42 @@ final class DecodingTests: XCTestCase {
         )
     }
 
+    func testRecent24HoursRollsBackFromCurrentTimeAcrossMidnight() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai"))
+        let now = try XCTUnwrap(
+            calendar.date(
+                from: DateComponents(
+                    year: 2026,
+                    month: 12,
+                    day: 18,
+                    hour: 0,
+                    minute: 2
+                )
+            )
+        )
+        let expected = try XCTUnwrap(
+            calendar.date(
+                from: DateComponents(
+                    year: 2026,
+                    month: 12,
+                    day: 17,
+                    hour: 0,
+                    minute: 2
+                )
+            )
+        )
+        let nowSeconds = Int64(now.timeIntervalSince1970)
+        XCTAssertEqual(
+            SearchTimeRange.day.since(now: nowSeconds),
+            Int64(expected.timeIntervalSince1970)
+        )
+        XCTAssertEqual(
+            TimelineSyncPolicy.initialSince(now: nowSeconds),
+            Int64(expected.timeIntervalSince1970)
+        )
+    }
+
     func testCustomSearchTimeRangeParsesChineseAndEnglishDurations() {
         let now: Int64 = 1_800_000_000
         XCTAssertEqual(
