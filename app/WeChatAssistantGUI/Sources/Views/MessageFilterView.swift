@@ -14,7 +14,7 @@ struct MessageFilterView: View {
     ]
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("自动匹配消息")
                     .font(.headline)
@@ -23,65 +23,67 @@ struct MessageFilterView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
-            .padding(.horizontal, 16)
-            .frame(height: 44)
+
+            Toggle("仅匹配群聊消息", isOn: $filter.groupOnly)
+                .controlSize(.small)
+
+            HStack(spacing: 8) {
+                Text("条件关系")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Picker("条件关系", selection: $filter.mode) {
+                    ForEach(KeywordMatchMode.allCases) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .controlSize(.small)
+            }
 
             Divider()
 
-            Form {
-                Section("消息范围") {
-                    Toggle("仅匹配群聊消息", isOn: $filter.groupOnly)
-                }
+            ForEach(Array(filter.conditions.indices), id: \.self) { index in
+                HStack(spacing: 6) {
+                    Text("条件 \(index + 1)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 40, alignment: .leading)
 
-                Section("组合方式") {
-                    Picker("条件关系", selection: $filter.mode) {
-                        ForEach(KeywordMatchMode.allCases) { mode in
-                            Text(mode.title).tag(mode)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                }
-
-                Section("关键词条件") {
-                    ForEach(Array(filter.conditions.indices), id: \.self) { index in
-                        HStack(spacing: 8) {
-                            Text("条件 \(index + 1)")
-                                .frame(width: 58, alignment: .leading)
-
-                            TextField(
-                                placeholders[min(index, placeholders.count - 1)],
-                                text: Binding(
-                                    get: {
-                                        guard filter.conditions.indices.contains(index) else {
-                                            return ""
-                                        }
-                                        return filter.conditions[index]
-                                    },
-                                    set: { value in
-                                        guard filter.conditions.indices.contains(index) else {
-                                            return
-                                        }
-                                        filter.conditions[index] = value
-                                    }
-                                )
-                            )
-                            .textFieldStyle(.roundedBorder)
-
-                            Button {
+                    TextField(
+                        placeholders[min(index, placeholders.count - 1)],
+                        text: Binding(
+                            get: {
+                                guard filter.conditions.indices.contains(index) else {
+                                    return ""
+                                }
+                                return filter.conditions[index]
+                            },
+                            set: { value in
                                 guard filter.conditions.indices.contains(index) else {
                                     return
                                 }
-                                filter.conditions[index] = ""
-                            } label: {
-                                Image(systemName: "xmark.circle")
+                                filter.conditions[index] = value
                             }
-                            .buttonStyle(.plain)
-                            .help("清空条件 \(index + 1)")
+                        )
+                    )
+                    .textFieldStyle(.roundedBorder)
+                    .controlSize(.small)
+                    .multilineTextAlignment(.leading)
+
+                    Button {
+                        guard filter.conditions.indices.contains(index) else {
+                            return
                         }
+                        filter.conditions[index] = ""
+                    } label: {
+                        Image(systemName: "xmark.circle")
+                            .foregroundStyle(.secondary)
                     }
+                    .buttonStyle(.plain)
+                    .help("清空条件 \(index + 1)")
                 }
             }
-            .formStyle(.grouped)
 
             Divider()
 
@@ -89,14 +91,16 @@ struct MessageFilterView: View {
                 Button("清空条件") {
                     onReset()
                 }
+                .controlSize(.small)
                 Spacer()
                 Button("完成") {
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
+                .controlSize(.small)
             }
-            .padding(12)
         }
-        .frame(width: 440, height: 475)
+        .padding(10)
+        .frame(width: 330)
     }
 }

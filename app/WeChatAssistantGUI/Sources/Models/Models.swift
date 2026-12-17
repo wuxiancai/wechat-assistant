@@ -611,23 +611,29 @@ struct MessageKeywordFilter: Codable, Equatable, Hashable, Sendable {
     }
 
     func matches(_ text: String) -> Bool {
-        let groups = conditions.compactMap { condition -> [String]? in
-            let terms = condition
-                .components(separatedBy: CharacterSet(charactersIn: "/|,，;；\n"))
+        let normalizedText = SearchQuery.normalizedWhitespace(text)
+        let conditionMatches = conditions.compactMap { condition -> Bool? in
+            let words = condition
+                .components(separatedBy: .whitespacesAndNewlines)
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
                 .filter { !$0.isEmpty }
-            return terms.isEmpty ? nil : terms
+            guard !words.isEmpty else { return nil }
+            return words.allSatisfy { word in
+                let alternatives = word
+                    .components(separatedBy: CharacterSet(charactersIn: "/|,，;；"))
+                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .filter { !$0.isEmpty }
+                return alternatives.contains {
+                    normalizedText.localizedCaseInsensitiveContains($0)
+                }
+            }
         }
-        guard !groups.isEmpty else { return true }
-
-        let matches = groups.map { terms in
-            terms.contains { text.localizedCaseInsensitiveContains($0) }
-        }
+        guard !conditionMatches.isEmpty else { return true }
         switch mode {
         case .any:
-            return matches.contains(true)
+            return conditionMatches.contains(true)
         case .all:
-            return matches.allSatisfy { $0 }
+            return conditionMatches.allSatisfy { $0 }
         }
     }
 

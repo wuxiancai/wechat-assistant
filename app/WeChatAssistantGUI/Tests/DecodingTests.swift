@@ -163,6 +163,33 @@ final class DecodingTests: XCTestCase {
         XCTAssertFalse(keywordFilter.matches("出售 DDR5 深圳现货"))
     }
 
+    func testMessageKeywordFilterNormalizesWhitespaceAndRequiresAllWords() {
+        let filter = MessageKeywordFilter(
+            mode: .any,
+            conditions: ["32G 2R4 2400", "", "", ""],
+            groupOnly: true
+        )
+        let multiline = makeMessage(
+            talker: "team@chatroom",
+            isGroup: true,
+            snippet: "6XX 找 SK 32G\n2R4\n2400 AFR 批量包测"
+        )
+        let reordered = makeMessage(
+            talker: "team@chatroom",
+            isGroup: true,
+            snippet: "2400 现货 32G 2R4"
+        )
+        let partial = makeMessage(
+            talker: "team@chatroom",
+            isGroup: true,
+            snippet: "32G 2R4 包测"
+        )
+
+        XCTAssertTrue(filter.matches(message: multiline))
+        XCTAssertTrue(filter.matches(message: reordered))
+        XCTAssertFalse(filter.matches(message: partial))
+    }
+
     func testMessageKeywordFilterCanLimitToGroups() {
         let privateMessage = makeMessage(snippet: "深圳出售 DDR5 64G")
         let groupMessage = makeMessage(
