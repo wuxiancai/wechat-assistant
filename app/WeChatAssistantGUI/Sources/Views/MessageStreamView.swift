@@ -83,7 +83,13 @@ struct MessageRowView: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            avatar
+            Button(action: onSelect) {
+                avatar
+            }
+            .buttonStyle(.plain)
+            .help("查看消息详情")
+            .accessibilityLabel("查看消息详情")
+
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
                     if message.isGroup {
@@ -117,24 +123,23 @@ struct MessageRowView: View {
                             .font(.callout.weight(.semibold))
                             .lineLimit(1)
                     }
-                    Image(systemName: message.systemImage)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .help(message.readableType)
+                    Button(action: onSelect) {
+                        Image(systemName: message.systemImage)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("查看消息详情")
+                    .accessibilityLabel("查看消息详情")
                     Spacer()
                     Text(formattedTime)
                         .font(.caption.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
-                Text(highlighted(message.snippet))
-                    .font(.body)
-                    .foregroundStyle(.primary)
-                    .multilineTextAlignment(.leading)
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(Rectangle())
-                    .onTapGesture(perform: onSelect)
+                SelectableMessageText(
+                    text: message.snippet,
+                    highlightQuery: searchQuery
+                )
             }
         }
         .padding(.horizontal, 14)
@@ -151,16 +156,6 @@ struct MessageRowView: View {
         return searchQuery.isEmpty ? .clear : .yellow.opacity(0.16)
     }
 
-    private func highlighted(_ text: String) -> AttributedString {
-        var result = AttributedString(text)
-        for match in MessagePresentation.matchRanges(in: text, query: searchQuery) {
-            if let range = Range(match, in: result) {
-                result[range].backgroundColor = .yellow.opacity(0.55)
-            }
-        }
-        return result
-    }
-
     private var avatar: some View {
         ZStack {
             Circle()
@@ -170,8 +165,6 @@ struct MessageRowView: View {
                 .foregroundStyle(message.isGroup ? .orange : .blue)
         }
         .frame(width: 30, height: 30)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onSelect)
     }
 
     private var cleanTalkerName: String {
@@ -201,6 +194,124 @@ struct MessageRowView: View {
     private var formattedTime: String {
         Date(timeIntervalSince1970: TimeInterval(message.createTime))
             .formatted(date: .abbreviated, time: .shortened)
+    }
+}
+
+struct SelectableMessageText: NSViewRepresentable {
+    let text: String
+    let highlightQuery: String
+
+    func makeCoordinator() -> MessageTextSelectionCoordinator {
+        MessageTextSelectionCoordinator()
+    }
+
+    func makeNSView(context: Context) -> NSTextView {
+        let textView = NSTextView()
+        textView.isEditable = false
+        textView.isSelectable = true
+        textView.isRichText = true
+        textView.drawsBackground = false
+        textView.backgroundColor = .clear
+        textView.textContainerInset = .zero
+        textView.textContainer?.lineFragmentPadding = 0
+        textView.textContainer?.widthTracksTextView = true
+        textView.isVerticallyResizable = true
+        textView.isHorizontallyResizable = false
+        textView.autoresizingMask = [.width]
+        textView.minSize = .zero
+        textView.maxSize = NSSize(
+            width: CGFloat.greatestFiniteMagnitude,
+            height: CGFloat.greatestFiniteMagnitude
+        )
+        textView.isAutomaticLinkDetectionEnabled = false
+        textView.isAutomaticSpellingCorrectionEnabled = false
+        textView.delegate = context.coordinator
+        textView.setAccessibilityLabel("消息正文")
+        return textView
+    }
+
+    func updateNSView(_ textView: NSTextView, context: Context) {
+        let coordinator = context.coordinator
+        guard coordinator.lastText != text || coordinator.lastQuery != highlightQuery else {
+            return
+        }
+        coordinator.lastText = text
+        coordinator.lastQuery = highlightQuery
+        textView.textStorage?.setAttributedString(attributedText)
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+    }
+
+    func sizeThatFits(
+        _ proposal: ProposedViewSize,
+        nsView textView: NSTextView,
+        context: Context
+    ) -> CGSize? {
+        guard let width = proposal.width,
+              let layoutManager = textView.layoutManager,
+              let textContainer = textView.textContainer else {
+            return nil
+        }
+        textView.frame.size.width = width
+        textContainer.containerSize = NSSize(
+            width: width,
+            height: CGFloat.greatestFiniteMagnitude
+        )
+        layoutManager.ensureLayout(for: textContainer)
+        let height = ceil(layoutManager.usedRect(for: textContainer).height)
+        textView.frame.size.height = height
+        return CGSize(width: width, height: max(18, height))
+    }
+
+    private var attributedText: NSAttributedString {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byWordWrapping
+        paragraph.lineSpacing = 2
+        let result = NSMutableAttributedString(
+            string: text,
+            attributes: [
+                .font: NSFont.systemFont(ofSize: NSFont.systemFontSize),
+                .foregroundColor: NSColor.labelColor,
+                .paragraphStyle: paragraph,
+            ]
+        )
+        for range in MessagePresentation.matchRanges(in: text, query: highlightQuery) {
+            result.addAttribute(
+                .backgroundColor,
+                value: NSColor.systemYellow.withAlphaComponent(0.45),
+                range: NSRange(range, in: text)
+            )
+        }
+        return result
+    }
+}
+
+@MainActor
+final class MessageTextSelectionCoordinator: NSObject, NSTextViewDelegate {
+    var copyHandler: (String) -> Void = { text in
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    var lastText: String?
+    var lastQuery: String?
+    private var copyTask: Task<Void, Never>?
+
+    func textViewDidChangeSelection(_ notification: Notification) {
+        guard let textView = notification.object as? NSTextView else { return }
+        let selectedRange = textView.selectedRange()
+        copyTask?.cancel()
+        guard selectedRange.length > 0 else { return }
+        let selected = (textView.string as NSString).substring(with: selectedRange)
+        copyTask = Task { [weak self, weak textView] in
+            try? await Task.sleep(for: .milliseconds(120))
+            guard !Task.isCancelled,
+                  let self,
+                  let textView,
+                  textView.selectedRange() == selectedRange else {
+                return
+            }
+            self.copyHandler(selected)
+        }
     }
 }
 

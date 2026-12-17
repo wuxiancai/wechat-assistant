@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import WeChatAssistantGUI
 
@@ -316,6 +317,23 @@ final class DecodingTests: XCTestCase {
             MessagePresentation.cleanDisplayName("wxid_only"),
             "wxid_only"
         )
+    }
+
+    @MainActor
+    func testSelectingMessageTextCopiesSelectedTextAutomatically() async {
+        let coordinator = MessageTextSelectionCoordinator()
+        var copied: String?
+        coordinator.copyHandler = { copied = $0 }
+
+        let textView = NSTextView()
+        textView.string = "实单收5090风扇"
+        textView.setSelectedRange(NSRange(location: 3, length: 4))
+        coordinator.textViewDidChangeSelection(
+            Notification(name: Notification.Name("SelectionTest"), object: textView)
+        )
+
+        try? await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(copied, "5090")
     }
 
     func testMessageHighlightFindsAllCaseInsensitiveRanges() {
