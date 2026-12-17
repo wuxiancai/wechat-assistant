@@ -34,6 +34,7 @@
 		E6364CF1DF8DAE2CA75B9D22 /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB432FE5E1DB8FB8AC53E445 /* APIClient.swift */; };
 		EBDC892DFE959052CF9166C4 /* AppViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0F989D5712171F76B70375E /* AppViewModel.swift */; };
 		F485FF8D0CCDBF1C77F59F7D /* version.json in Resources */ = {isa = PBXBuildFile; fileRef = 8942101E2718873C3435FC89 /* version.json */; };
+		FBE9A9F90652405BBE337A84 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 43395AC98C2CD3AB68BDBA39 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -50,6 +51,7 @@
 		0B5D67F9BA2C11473CCDDCA2 /* MessageStreamView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageStreamView.swift; sourceTree = "<group>"; };
 		2276CB0312F2D52A4DF4D731 /* MessageInspectorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageInspectorView.swift; sourceTree = "<group>"; };
 		3862995ADF77FA54AA25BC19 /* MessageFilterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageFilterView.swift; sourceTree = "<group>"; };
+		43395AC98C2CD3AB68BDBA39 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		5ED8BAA83397C0D8A39BD1B6 /* SSEClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SSEClient.swift; sourceTree = "<group>"; };
 		628912BA203E2A5EC2BAA7F4 /* SetupCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupCoordinator.swift; sourceTree = "<group>"; };
 		64AB25164164D8B80E3C765F /* MessageKeywordFilterStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageKeywordFilterStore.swift; sourceTree = "<group>"; };
@@ -122,6 +124,7 @@
 		534775493B1B1E00AA438FD1 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
+				43395AC98C2CD3AB68BDBA39 /* Assets.xcassets */,
 				A541A471579833AA50831C52 /* Backend */,
 			);
 			path = Resources;
@@ -285,6 +288,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				FBE9A9F90652405BBE337A84 /* Assets.xcassets in Resources */,
 				CB2851C911A8D736A5634B00 /* LICENSE in Resources */,
 				F485FF8D0CCDBF1C77F59F7D /* version.json in Resources */,
 				44C80A6A59F777768C4153ED /* wx-cli in Resources */,
@@ -434,7 +438,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.wuxiancai.wechat-assistant";
 				PRODUCT_MODULE_NAME = WeChatAssistantGUI;
 				PRODUCT_NAME = wechat_assistant;
@@ -458,7 +462,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.wuxiancai.wechat-assistant";
 				PRODUCT_MODULE_NAME = WeChatAssistantGUI;
 				PRODUCT_NAME = wechat_assistant;

@@ -33,6 +33,19 @@ struct SetupWizardView: View {
                 )
             }
         }
+        .alert(
+            "操作失败",
+            isPresented: Binding(
+                get: { setup.lastError != nil },
+                set: { if !$0 { setup.lastError = nil } }
+            )
+        ) {
+            Button("好") {
+                setup.lastError = nil
+            }
+        } message: {
+            Text(setup.lastError ?? "")
+        }
     }
 
     private var header: some View {
@@ -59,7 +72,7 @@ struct SetupWizardView: View {
                 Task { await model.recheckSetup() }
             }
             .keyboardShortcut(.defaultAction)
-            .disabled(setup.isChecking)
+            .disabled(setup.isChecking || setup.isExtractingKey)
         }
         .padding(16)
     }
@@ -139,13 +152,30 @@ struct SetupWizardView: View {
                         if let command = check.command {
                             commandBlock(command)
                         }
+                        if check.id == .wechatLogin, setup.needsKeyExtraction {
+                            extractionControls
+                        }
+                        if check.id == .lldb || check.id == .python {
+                            Button("打开安装授权") {
+                                setup.requestDeveloperToolsInstall()
+                            }
+                            .help("打开 macOS 的 Xcode Command Line Tools 安装授权弹窗")
+                        }
+                        if check.id == .developerTools || check.id == .developerGroup,
+                           let command = check.command {
+                            Button("复制命令并打开终端") {
+                                setup.openTerminalWithCommand(command)
+                            }
+                            .help("命令已复制到剪贴板，请在终端中粘贴并按回车")
+                        }
                         HStack {
                             if check.id == .sip {
                                 Button("查看 Apple 官方说明") {
                                     setup.openSIPGuide()
                                 }
                             }
-                            if check.id == .wechatProcess || check.id == .wechatLogin {
+                            if check.id == .wechatProcess
+                                || (check.id == .wechatLogin && !setup.needsKeyExtraction) {
                                 Button("打开微信") {
                                     setup.openWeChat()
                                 }
@@ -179,6 +209,41 @@ struct SetupWizardView: View {
             Text(body)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var extractionControls: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                Task {
+                    if await setup.extractKey() {
+                        await model.recheckSetup()
+                    }
+                }
+            } label: {
+                Label(
+                    setup.isExtractingKey ? "正在提取密钥…" : "自动提取密钥",
+                    systemImage: "key.fill"
+                )
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(!setup.canExtractKey || setup.isExtractingKey)
+            .help("自动运行内置 wx-cli 的 key extract，微信会短暂重启")
+
+            if !setup.canExtractKey {
+                Text("请先完成上面的系统条件，再点击自动提取。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if setup.isExtractingKey {
+                HStack(spacing: 6) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("微信会短暂重启，请在弹出的微信窗口中完成登录。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
         }
     }
 
@@ -267,12 +332,57 @@ struct SetupBlockerView: View {
                         .padding(10)
                         .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
                     }
+                    if check.id == .wechatLogin, setup.needsKeyExtraction {
+                        Button {
+                            Task {
+                                if await setup.extractKey() {
+                                    await model.recheckSetup()
+                                    if setup.completed {
+                                        setup.showBlocker = false
+                                        dismissWizard()
+                                        dismiss()
+                                    }
+                                }
+                            }
+                        } label: {
+                            Label(
+                                setup.isExtractingKey ? "正在提取密钥…" : "自动提取密钥",
+                                systemImage: "key.fill"
+                            )
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!setup.canExtractKey || setup.isExtractingKey)
+                        .help("自动运行内置 wx-cli 的 key extract，微信会短暂重启")
+                        if setup.isExtractingKey {
+                            HStack(spacing: 6) {
+                                ProgressView()
+                                    .controlSize(.small)
+                                Text("微信会短暂重启，请在弹出的微信窗口中完成登录。")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    if check.id == .lldb || check.id == .python {
+                        Button("打开安装授权") {
+                            setup.requestDeveloperToolsInstall()
+                        }
+                        .help("打开 macOS 的 Xcode Command Line Tools 安装授权弹窗")
+                    }
+                    if check.id == .developerTools || check.id == .developerGroup,
+                       let command = check.command {
+                        Button("复制命令并打开终端") {
+                            setup.openTerminalWithCommand(command)
+                        }
+                        .help("命令已复制到剪贴板，请在终端中粘贴并按回车")
+                    }
                     if check.id == .sip {
                         Button("查看 Apple 官方说明") {
                             setup.openSIPGuide()
                         }
                     }
-                    if check.id == .wechatProcess || check.id == .wechatLogin {
+                    if check.id == .wechatProcess
+                        || (check.id == .wechatLogin && !setup.needsKeyExtraction) {
                         Button("打开微信") {
                             setup.openWeChat()
                         }
@@ -307,10 +417,23 @@ struct SetupBlockerView: View {
                     }
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(setup.isChecking)
+                .disabled(setup.isChecking || setup.isExtractingKey)
             }
             .padding(14)
         }
         .frame(width: 620, height: 560)
+        .alert(
+            "操作失败",
+            isPresented: Binding(
+                get: { setup.lastError != nil },
+                set: { if !$0 { setup.lastError = nil } }
+            )
+        ) {
+            Button("好") {
+                setup.lastError = nil
+            }
+        } message: {
+            Text(setup.lastError ?? "")
+        }
     }
 }

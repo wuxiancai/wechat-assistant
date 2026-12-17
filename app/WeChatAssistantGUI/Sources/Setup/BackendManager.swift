@@ -196,6 +196,28 @@ actor BackendManager {
         return BackendDiscoveryResult(status: status, keyScanError: keyScanError)
     }
 
+    func extractKey(timeoutSeconds: UInt64 = 120) async throws {
+        let executable = try await installedExecutable()
+        let result = try await runProcess(
+            executable: executable,
+            arguments: Self.extractKeyArguments(timeoutSeconds: timeoutSeconds),
+            timeout: .seconds(Int(timeoutSeconds) + 30)
+        )
+        guard result.status == 0 else {
+            let detail = result.stderr
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            throw BackendManagerError.processFailed(
+                detail.isEmpty ? "密钥提取退出码 \(result.status)" : detail
+            )
+        }
+    }
+
+    nonisolated static func extractKeyArguments(
+        timeoutSeconds: UInt64
+    ) -> [String] {
+        ["key", "extract", "--timeout", String(timeoutSeconds)]
+    }
+
     func ensureAccountServer(
         account: BackendAccountStatus,
         port: Int

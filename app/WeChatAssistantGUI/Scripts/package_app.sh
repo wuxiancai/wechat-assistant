@@ -47,4 +47,23 @@ if not binary.stat().st_mode & 0o111:
 print(f"packaged backend verified: {binary}")
 PY
 
+sign_identity=${SIGN_IDENTITY:-}
+if [ -z "$sign_identity" ]; then
+  sign_identity=$(security find-identity -v -p codesigning | awk '/Apple Development/ {print $2; exit}')
+fi
+
+if [ -n "$sign_identity" ]; then
+  /usr/bin/codesign \
+    --force \
+    --options runtime \
+    --timestamp=none \
+    --sign "$sign_identity" \
+    "$destination"
+  /usr/bin/codesign --verify --deep --strict --verbose=2 "$destination"
+  echo "Signed with Apple Development identity: $sign_identity"
+  echo "Gatekeeper note: 个人 Apple ID 证书无法公证，首次打开可能需要用户在系统设置中允许。"
+else
+  echo "警告：未找到 Apple Development 证书，App 未签名。" >&2
+fi
+
 echo "App: $destination"

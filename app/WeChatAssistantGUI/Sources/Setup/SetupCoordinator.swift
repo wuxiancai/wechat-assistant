@@ -11,6 +11,8 @@ final class SetupCoordinator: ObservableObject {
     @Published private(set) var services: [ManagedAccountService] = []
     @Published private(set) var accountErrors: [String: String] = [:]
     @Published private(set) var keyScanError: String?
+    @Published private(set) var needsKeyExtraction = false
+    @Published private(set) var isExtractingKey = false
     @Published private(set) var wechatProcessCount = 0
     @Published private(set) var detectedWeChatVersion: String?
     @Published var selectedCheckID: SetupCheckID?
@@ -36,8 +38,23 @@ final class SetupCoordinator: ObservableObject {
         checks.filter { $0.state == .satisfied }.count
     }
 
+    var canExtractKey: Bool {
+        let required: [SetupCheckID] = [
+            .backend,
+            .sip,
+            .developerTools,
+            .developerGroup,
+            .lldb,
+            .python,
+            .wechatProcess,
+        ]
+        return required.allSatisfy { id in
+            checks.first(where: { $0.id == id })?.state == .satisfied
+        }
+    }
+
     func runChecks() async {
-        guard !isChecking else {
+        guard !isChecking, !isExtractingKey else {
             return
         }
         isChecking = true
@@ -47,6 +64,7 @@ final class SetupCoordinator: ObservableObject {
         services = []
         accountErrors = [:]
         keyScanError = nil
+        needsKeyExtraction = false
         wechatProcessCount = 0
         detectedWeChatVersion = nil
         checks = SetupCheckID.allCases.map(Self.pendingCheck)
@@ -134,6 +152,23 @@ final class SetupCoordinator: ObservableObject {
         }
     }
 
+    func openTerminalWithCommand(_ command: String) {
+        copyCommand(command)
+        let terminal = URL(
+            fileURLWithPath: "/System/Applications/Utilities/Terminal.app"
+        )
+        if FileManager.default.fileExists(atPath: terminal.path) {
+            NSWorkspace.shared.openApplication(
+                at: terminal,
+                configuration: NSWorkspace.OpenConfiguration()
+            )
+        } else {
+            NSWorkspace.shared.open(
+                URL(fileURLWithPath: "/Applications/Utilities/Terminal.app")
+            )
+        }
+    }
+
     func openSIPGuide() {
         if let url = URL(
             string: "https://support.apple.com/guide/security/system-integrity-protection-secb7ea06b49/web"
@@ -151,6 +186,36 @@ final class SetupCoordinator: ObservableObject {
         completed = true
     }
 
+    @discardableResult
+    func extractKey() async -> Bool {
+        guard !isExtractingKey, !isChecking else { return false }
+        guard canExtractKey else {
+            lastError = "请先完成所有系统前置条件，再提取账号密钥。"
+            return false
+        }
+        isExtractingKey = true
+        lastError = nil
+        defer { isExtractingKey = false }
+        do {
+            try await backend.extractKey(timeoutSeconds: 120)
+            return true
+        } catch {
+            lastError = "自动密钥提取未完成：\(error.localizedDescription)"
+            return false
+        }
+    }
+
+    func requestDeveloperToolsInstall() {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/xcode-select")
+        process.arguments = ["--install"]
+        do {
+            try process.run()
+        } catch {
+            lastError = "无法打开开发工具安装授权：\(error.localizedDescription)"
+        }
+    }
+
     private func checkServiceAndData() async {
         do {
             let discovery = try await backend.discoverAccounts()
@@ -159,8 +224,27 @@ final class SetupCoordinator: ObservableObject {
             wechatProcessCount = discovery.status.processCount
             detectedWeChatVersion = discovery.status.wechatVersion
             keyScanError = discovery.keyScanError
+            let activeWithoutKey = accounts.filter { $0.isActive && !$0.hasKey }
+            needsKeyExtraction = !activeWithoutKey.isEmpty
             let readable = accounts.filter(\.hasKey)
             guard !readable.isEmpty else {
+                if !activeWithoutKey.isEmpty {
+                    account = nil
+                    services = []
+                    accountErrors = [:]
+                    replace(Self.wechatLoginCheck(
+                        account: nil,
+                        accessibleCount: 0,
+                        activeCount: accounts.filter(\.isActive).count,
+                        processCount: discovery.status.processCount,
+                        missingActiveCount: activeWithoutKey.count,
+                        totalCount: accounts.count
+                    ))
+                    replace(Self.servicePending)
+                    replace(Self.healthPending)
+                    replace(Self.timelinePending)
+                    return
+                }
                 throw BackendManagerError.processFailed(
                     "未发现可读取的账号密钥。请保持微信登录并运行 wx-cli key scan。"
                 )
@@ -194,14 +278,13 @@ final class SetupCoordinator: ObservableObject {
             }
 
             let activeCount = accounts.filter(\.isActive).count
-            let activeWithoutKey = accounts.filter { $0.isActive && !$0.hasKey }.count
             account = first.accountInfo
             replace(Self.wechatLoginCheck(
                 account: first.accountInfo,
                 accessibleCount: started.count,
                 activeCount: activeCount,
                 processCount: discovery.status.processCount,
-                missingActiveCount: activeWithoutKey,
+                missingActiveCount: activeWithoutKey.count,
                 totalCount: accounts.count
             ))
             replace(Self.serviceReady(account: first.accountInfo, count: started.count))
@@ -505,33 +588,43 @@ final class SetupCoordinator: ObservableObject {
         missingActiveCount: Int,
         totalCount: Int
     ) -> SetupCheck {
-        let complete = account != nil && missingActiveCount == 0
+        let needsExtraction = missingActiveCount > 0
+        let complete = account != nil && !needsExtraction
         let summary: String
-        if let account {
-            if missingActiveCount > 0 {
-                summary = "\(account.name) 可读 · \(activeCount) 个活跃账号中 \(missingActiveCount) 个缺少可用密钥"
-            } else {
-                summary = "\(account.name) 可读 · 检测到 \(processCount) 个微信进程，\(activeCount) 个活跃 / \(totalCount) 个账号，\(accessibleCount) 个可读"
-            }
+        if needsExtraction, let account {
+            summary = "\(account.name) 可读 · \(activeCount) 个活跃账号中 \(missingActiveCount) 个缺少可用密钥"
+        } else if needsExtraction {
+            summary = "\(activeCount) 个活跃账号缺少可用密钥"
+        } else if let account {
+            summary = "\(account.name) 可读 · 检测到 \(processCount) 个微信进程，\(activeCount) 个活跃 / \(totalCount) 个账号，\(accessibleCount) 个可读"
         } else {
             summary = "尚未识别可读取的微信账号"
+        }
+        let steps: [String]
+        if complete {
+            steps = []
+        } else if needsExtraction {
+            steps = [
+                "确认前面的系统条件已全部满足。",
+                "点击“自动提取密钥”，App 会自动运行 wx-cli key extract --timeout 120。",
+                "微信会短暂退出并重新打开，请按提示登录需要读取的账号。",
+                "提取完成后 App 会自动重新检测并启动本机消息服务。",
+            ]
+        } else {
+            steps = [
+                "打开微信。",
+                "完成登录并保持微信运行。",
+                "返回 App 点击“重新检测”。",
+            ]
         }
         return SetupCheck(
             id: .wechatLogin,
             state: complete ? .satisfied : .userActionRequired,
             summary: summary,
-            why: "本机服务需要识别所有已登录微信账号，并为每个账号准备独立读取服务。",
-            risk: "活跃账号缺少可用密钥时，该账号的消息不会加载。",
-            steps: complete ? [] : (account == nil ? [
-                "打开微信。",
-                "完成登录并保持微信运行。",
-                "返回 App 点击“重新检测”。",
-            ] : [
-                "保持所有需要读取的微信实例继续运行。",
-                "点击“重新检测”，让 App 重新扫描全部微信进程。",
-                "如果仍未恢复，在终端执行 wx-cli key scan 查看具体错误。",
-            ]),
-            command: complete ? nil : (account == nil ? nil : "wx-cli key scan")
+            why: "本机服务需要识别所有已登录微信账号，并在首次使用时准备数据库读取条件。",
+            risk: "自动提取密钥会短暂退出并重新打开微信，需要用户重新登录；不会发送或修改消息。",
+            steps: steps,
+            command: needsExtraction ? "wx-cli key extract --timeout 120" : nil
         )
     }
 

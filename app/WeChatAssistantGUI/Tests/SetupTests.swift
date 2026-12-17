@@ -59,6 +59,13 @@ final class SetupTests: XCTestCase {
         )
     }
 
+    func testAutomaticKeyExtractionUsesBundledCLI() {
+        XCTAssertEqual(
+            BackendManager.extractKeyArguments(timeoutSeconds: 120),
+            ["key", "extract", "--timeout", "120"]
+        )
+    }
+
     @MainActor
     func testClosingLastWindowTerminatesApp() {
         let delegate = AppDelegate()

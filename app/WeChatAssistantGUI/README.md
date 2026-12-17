@@ -54,6 +54,8 @@ app/WeChatAssistantGUI/build/DerivedData/Build/Products/Debug/wechat_assistant.a
 WXCLI_BINARY_PATH=/path/to/wx-cli ./Scripts/package_app.sh
 ```
 
+打包脚本会自动查找本机 Apple Development 证书并签名，然后执行 `codesign --verify --deep --strict`。个人 Apple ID 证书不具备 Developer ID 公证，用户首次打开时需要按 [使用说明](../使用说明.md) 完成 macOS 授权。
+
 最终 App 路径：
 
 ```text
@@ -79,10 +81,11 @@ app/wechat_assistant.app
 - 每个账号独立的消息流、SSE 连接、去重游标和未读数
 - 复用兼容的 `127.0.0.1:9100` 服务，额外账号使用 `9101...9199`
 - 后端版本校验、安装、服务复用和健康检查
-- SIP、Developer Tools、用户组、LLDB、Python、微信状态向导
+- 首次缺少密钥时可在 App 内一键执行 `wx-cli key extract`，微信短暂重启后按提示登录
+- SIP、Developer Tools、用户组、LLDB、Python、微信状态向导和完整操作教程
 - 未就绪时阻止显示消息
 
-发布前仍需补齐 App 图标、Developer ID 签名、公证和 DMG 打包。
+当前版本为 `1.0.0`，已包含 App 图标。发布物使用个人 Apple ID 的 Apple Development 证书签名，未做 Developer ID 公证；用户首次打开和系统授权步骤见 [使用说明](../使用说明.md)。
 
 ## 约束
 
