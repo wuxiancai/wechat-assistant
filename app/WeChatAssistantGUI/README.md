@@ -48,6 +48,18 @@ app/WeChatAssistantGUI/build/DerivedData/Build/Products/Debug/wechat_assistant.a
 ./Scripts/test_app.sh
 ```
 
+正式打包并覆盖 `app/wechat_assistant.app`：
+
+```sh
+WXCLI_BINARY_PATH=/path/to/wx-cli ./Scripts/package_app.sh
+```
+
+最终 App 路径：
+
+```text
+app/wechat_assistant.app
+```
+
 `prepare_backend.sh` 会把 PATH 中或 `WXCLI_BINARY_PATH` 指定的后端复制到 App Resources，并按 `backend/version.json` 校验 SHA-256。Release 打包不得从网络临时下载后端。
 
 ## 当前实现

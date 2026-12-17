@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import WeChatAssistantGUI
 
@@ -55,6 +56,14 @@ final class SetupTests: XCTestCase {
                 "0.7.4 (6da4a37 2026-12-16)"
             ),
             "0.7.4 (6da4a37 2026-12-16)"
+        )
+    }
+
+    @MainActor
+    func testClosingLastWindowTerminatesApp() {
+        let delegate = AppDelegate()
+        XCTAssertTrue(
+            delegate.applicationShouldTerminateAfterLastWindowClosed(NSApplication.shared)
         )
     }
 }
