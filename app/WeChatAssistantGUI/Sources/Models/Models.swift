@@ -365,6 +365,99 @@ enum SearchDirection: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+enum DurationInputParser {
+    private static let pattern = #"(?i)(\d+(?:\.\d+)?|[零〇一二两三四五六七八九十百半]+)\s*个?\s*(秒钟|秒|分钟|小时|钟头|时|天|日|周|星期|礼拜|个月|月|年|seconds?|secs?|s|minutes?|mins?|months?|mo|m|hours?|hrs?|h|days?|d|weeks?|w|years?|y)(?![a-z])"#
+    private static let regex = try! NSRegularExpression(pattern: pattern)
+
+    static func seconds(from text: String) -> Int64? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let range = NSRange(trimmed.startIndex..<trimmed.endIndex, in: trimmed)
+        let matches = regex.matches(in: trimmed, range: range)
+        guard !matches.isEmpty else { return nil }
+
+        var total = 0.0
+        let leftover = NSMutableString(string: trimmed)
+        for match in matches.reversed() {
+            guard let numberRange = Range(match.range(at: 1), in: trimmed),
+                  let unitRange = Range(match.range(at: 2), in: trimmed),
+                  let number = parseNumber(String(trimmed[numberRange])),
+                  let multiplier = multiplier(for: String(trimmed[unitRange]).lowercased()) else {
+                return nil
+            }
+            total += number * multiplier
+            leftover.replaceCharacters(in: match.range, with: " ")
+        }
+
+        let remaining = (leftover as String).filter {
+            !$0.isWhitespace && !",，+、和及".contains($0)
+        }
+        guard remaining.isEmpty,
+              total.isFinite,
+              total > 0,
+              total <= 100 * 365 * 86_400 else {
+            return nil
+        }
+        let value = Int64(total.rounded())
+        return value > 0 ? value : nil
+    }
+
+    private static func parseNumber(_ token: String) -> Double? {
+        if let value = Double(token) {
+            return value
+        }
+        if token == "半" {
+            return 0.5
+        }
+        let digits: [Character: Int] = [
+            "零": 0, "〇": 0, "一": 1, "二": 2, "两": 2, "三": 3,
+            "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9,
+        ]
+        var total = 0
+        var current = 0
+        var sawDigit = false
+        for character in token {
+            if let digit = digits[character] {
+                current = digit
+                sawDigit = true
+            } else if character == "十" {
+                total += max(current, 1) * 10
+                current = 0
+                sawDigit = true
+            } else if character == "百" {
+                total += max(current, 1) * 100
+                current = 0
+                sawDigit = true
+            } else {
+                return nil
+            }
+        }
+        guard sawDigit else { return nil }
+        return Double(total + current)
+    }
+
+    private static func multiplier(for unit: String) -> Double? {
+        switch unit {
+        case "秒钟", "秒", "second", "seconds", "sec", "secs", "s":
+            1
+        case "分钟", "分", "minute", "minutes", "min", "mins", "m":
+            60
+        case "小时", "钟头", "时", "hour", "hours", "hr", "hrs", "h":
+            3_600
+        case "天", "日", "day", "days", "d":
+            86_400
+        case "周", "星期", "礼拜", "week", "weeks", "w":
+            604_800
+        case "个月", "月", "month", "months", "mo":
+            2_592_000
+        case "年", "year", "years", "y":
+            31_536_000
+        default:
+            nil
+        }
+    }
+}
+
 enum SearchTimeRange: String, CaseIterable, Identifiable, Sendable {
     case any
     case day
@@ -372,6 +465,7 @@ enum SearchTimeRange: String, CaseIterable, Identifiable, Sendable {
     case month
     case quarter
     case year
+    case custom
 
     var id: String { rawValue }
 
@@ -383,10 +477,11 @@ enum SearchTimeRange: String, CaseIterable, Identifiable, Sendable {
         case .month: "最近 30 天"
         case .quarter: "最近 90 天"
         case .year: "最近 1 年"
+        case .custom: "自定义"
         }
     }
 
-    func since(now: Int64) -> Int64? {
+    func since(now: Int64, customText: String = "") -> Int64? {
         let seconds: Int64
         switch self {
         case .any:
@@ -401,6 +496,11 @@ enum SearchTimeRange: String, CaseIterable, Identifiable, Sendable {
             seconds = 90 * 86_400
         case .year:
             seconds = 365 * 86_400
+        case .custom:
+            guard let custom = DurationInputParser.seconds(from: customText) else {
+                return nil
+            }
+            seconds = custom
         }
         return max(0, now - seconds)
     }
@@ -432,9 +532,19 @@ struct SearchCriteria: Equatable, Sendable {
     var direction: SearchDirection = .all
     var timeRange: SearchTimeRange = .month
     var order: SearchSortOrder = .newest
+    var customDuration: String = ""
 
     var trimmedSender: String {
         sender.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var hasInvalidCustomDuration: Bool {
+        timeRange == .custom
+            && DurationInputParser.seconds(from: customDuration) == nil
+    }
+
+    func since(now: Int64) -> Int64? {
+        timeRange.since(now: now, customText: customDuration)
     }
 
     var activeConditionCount: Int {

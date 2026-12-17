@@ -68,9 +68,32 @@ struct SearchCriteriaView: View {
                         }
                     }
 
-                    Picker("时间范围", selection: $criteria.timeRange) {
+                    Picker(
+                        "时间范围",
+                        selection: Binding(
+                            get: { criteria.timeRange },
+                            set: { value in
+                                criteria.timeRange = value
+                                if value == .custom,
+                                   criteria.customDuration
+                                       .trimmingCharacters(in: .whitespacesAndNewlines)
+                                       .isEmpty {
+                                    criteria.customDuration = "1天"
+                                }
+                            }
+                        )
+                    ) {
                         ForEach(SearchTimeRange.allCases) { value in
                             Text(value.title).tag(value)
+                        }
+                    }
+
+                    if criteria.timeRange == .custom {
+                        TextField("例如：2小时、2天", text: $criteria.customDuration)
+                        if criteria.hasInvalidCustomDuration {
+                            Text("无法识别，请输入如“1小时”“2天”或“1天12小时”。")
+                                .font(.caption)
+                                .foregroundStyle(.red)
                         }
                     }
                 }

@@ -182,6 +182,10 @@ final class AccountRuntime: ObservableObject, Identifiable {
             clearSearch()
             return
         }
+        guard !searchCriteria.hasInvalidCustomDuration else {
+            errorMessage = "无法识别自定义时间范围，请输入如“2小时”或“2天”。"
+            return
+        }
         let requestID = UUID()
         searchRequestID = requestID
         do {
@@ -189,7 +193,7 @@ final class AccountRuntime: ObservableObject, Identifiable {
             let sender = searchCriteria.trimmedSender
             let response = try await apiClient.search(
                 query: query,
-                since: searchCriteria.timeRange.since(now: now),
+                since: searchCriteria.since(now: now),
                 until: now,
                 limit: 500,
                 chatType: filter.scope.searchValue,

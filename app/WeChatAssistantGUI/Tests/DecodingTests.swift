@@ -314,6 +314,55 @@ final class DecodingTests: XCTestCase {
         )
     }
 
+    func testCustomSearchTimeRangeParsesChineseAndEnglishDurations() {
+        let now: Int64 = 1_800_000_000
+        XCTAssertEqual(
+            SearchTimeRange.custom.since(now: now, customText: "一天"),
+            now - 86_400
+        )
+        XCTAssertEqual(
+            SearchTimeRange.custom.since(now: now, customText: "两天"),
+            now - 2 * 86_400
+        )
+        XCTAssertEqual(
+            SearchTimeRange.custom.since(now: now, customText: "一个小时"),
+            now - 3_600
+        )
+        XCTAssertEqual(
+            SearchTimeRange.custom.since(now: now, customText: "两个小时"),
+            now - 2 * 3_600
+        )
+        XCTAssertEqual(
+            SearchTimeRange.custom.since(now: now, customText: "1天2小时"),
+            now - 86_400 - 7_200
+        )
+        XCTAssertEqual(
+            SearchTimeRange.custom.since(now: now, customText: "1.5小时"),
+            now - 5_400
+        )
+        XCTAssertEqual(
+            SearchTimeRange.custom.since(now: now, customText: "2h"),
+            now - 7_200
+        )
+        XCTAssertEqual(
+            SearchTimeRange.custom.since(now: now, customText: "半小时"),
+            now - 1_800
+        )
+        XCTAssertNil(SearchTimeRange.custom.since(now: now, customText: "abc"))
+        XCTAssertNil(SearchTimeRange.custom.since(now: now, customText: "0天"))
+
+        var criteria = SearchCriteria()
+        criteria.timeRange = .custom
+        criteria.customDuration = "两个小时"
+        XCTAssertEqual(criteria.since(now: now), now - 7_200)
+        XCTAssertEqual(criteria.activeConditionCount, 1)
+        XCTAssertFalse(criteria.hasInvalidCustomDuration)
+
+        criteria.customDuration = "invalid"
+        XCTAssertTrue(criteria.hasInvalidCustomDuration)
+        XCTAssertNil(criteria.since(now: now))
+    }
+
     func testBackendMetadataMatchesRepositoryPin() throws {
         let testsDirectory = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         let versionURL = testsDirectory

@@ -57,6 +57,7 @@ app/WeChatAssistantGUI/build/DerivedData/Build/Products/Debug/wechat_assistant.a
 - 断线重连、60 秒回补和稳定 ID 去重
 - 私聊、群聊、消息类型、会话和搜索筛选
 - 搜索框支持英文或中文逗号分隔多个条件，并按 AND 同时匹配消息正文
+- 搜索时间支持预设范围以及“2小时、两天、1天12小时”等自定义时长
 - 4 条件群消息自动匹配、AND/OR、同义词和规则持久化
 - 消息列表、详情检查器、复制正文
 - 多开微信进程发现、活跃账号映射和多账号侧栏
