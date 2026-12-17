@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 struct MessageStreamView: View {
@@ -35,13 +36,12 @@ struct MessageStreamView: View {
                                 MessageRowView(
                                     message: message,
                                     selected: model.selectedMessage?.id == message.id,
-                                    searchQuery: query
+                                    searchQuery: query,
+                                    onSelect: {
+                                        model.select(message)
+                                    }
                                 )
                                 .id(message.id)
-                                .contentShape(Rectangle())
-                                .onTapGesture {
-                                    model.select(message)
-                                }
                                 Divider()
                                     .padding(.leading, 52)
                             }
@@ -79,15 +79,44 @@ struct MessageRowView: View {
     let message: TimelineMessage
     let selected: Bool
     let searchQuery: String
+    let onSelect: () -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             avatar
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
-                    Text(headerTitle)
-                        .font(.callout.weight(.semibold))
-                        .lineLimit(1)
+                    if message.isGroup {
+                        CopyNameButton(
+                            title: message.talkerDisplayName,
+                            copyValue: cleanTalkerName,
+                            help: "点击复制群名"
+                        )
+                        Text("·")
+                            .foregroundStyle(.secondary)
+                        if message.direction == .outgoing {
+                            Text("我")
+                                .font(.callout.weight(.semibold))
+                                .lineLimit(1)
+                        } else {
+                            CopyNameButton(
+                                title: message.senderDisplayName,
+                                copyValue: cleanSenderName,
+                                help: "点击复制发送者名称"
+                            )
+                        }
+                    } else {
+                        CopyNameButton(
+                            title: message.talkerDisplayName,
+                            copyValue: cleanTalkerName,
+                            help: "点击复制私聊名称"
+                        )
+                        Text("·")
+                            .foregroundStyle(.secondary)
+                        Text(directionTitle)
+                            .font(.callout.weight(.semibold))
+                            .lineLimit(1)
+                    }
                     Image(systemName: message.systemImage)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -103,6 +132,9 @@ struct MessageRowView: View {
                     .multilineTextAlignment(.leading)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: onSelect)
             }
         }
         .padding(.horizontal, 14)
@@ -138,6 +170,24 @@ struct MessageRowView: View {
                 .foregroundStyle(message.isGroup ? .orange : .blue)
         }
         .frame(width: 30, height: 30)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onSelect)
+    }
+
+    private var cleanTalkerName: String {
+        MessagePresentation.cleanDisplayName(message.talkerDisplayName)
+    }
+
+    private var cleanSenderName: String {
+        MessagePresentation.cleanDisplayName(message.senderDisplayName)
+    }
+
+    private var directionTitle: String {
+        switch message.direction {
+        case .incoming: "收到"
+        case .outgoing: "发出"
+        case .unknown: "会话"
+        }
     }
 
     private var headerTitle: String {
@@ -145,16 +195,55 @@ struct MessageRowView: View {
             let sender = message.direction == .outgoing ? "我" : message.senderDisplayName
             return "\(message.talkerDisplayName) · \(sender)"
         }
-        let arrow = switch message.direction {
-        case .incoming: "收到"
-        case .outgoing: "发出"
-        case .unknown: "会话"
-        }
-        return "\(message.talkerDisplayName) · \(arrow)"
+        return "\(message.talkerDisplayName) · \(directionTitle)"
     }
 
     private var formattedTime: String {
         Date(timeIntervalSince1970: TimeInterval(message.createTime))
             .formatted(date: .abbreviated, time: .shortened)
+    }
+}
+
+private struct CopyNameButton: View {
+    let title: String
+    let copyValue: String
+    let help: String
+    @State private var isHovering = false
+    @State private var didCopy = false
+
+    var body: some View {
+        Button(action: copy) {
+            Text(title)
+                .font(.callout.weight(.semibold))
+                .lineLimit(1)
+                .foregroundStyle(isHovering ? Color.accentColor : Color.primary)
+                .padding(.horizontal, 3)
+                .padding(.vertical, 1)
+                .background(
+                    backgroundColor,
+                    in: RoundedRectangle(cornerRadius: 4)
+                )
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .onHover { isHovering = $0 }
+        .accessibilityLabel("\(help)，\(copyValue)")
+    }
+
+    private var backgroundColor: Color {
+        if didCopy { return .green.opacity(0.18) }
+        if isHovering { return .accentColor.opacity(0.10) }
+        return .clear
+    }
+
+    private func copy() {
+        let value = copyValue.isEmpty ? title : copyValue
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(value, forType: .string)
+        didCopy = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(700))
+            didCopy = false
+        }
     }
 }

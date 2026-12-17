@@ -295,6 +295,29 @@ final class DecodingTests: XCTestCase {
         XCTAssertTrue(result.contains(where: { $0.id == differentText.id }))
     }
 
+    func testCleanDisplayNameRemovesWeChatIdentifiers() {
+        XCTAssertEqual(
+            MessagePresentation.cleanDisplayName("内存条买卖 4群（43426859077@chatroom）"),
+            "内存条买卖 4群"
+        )
+        XCTAssertEqual(
+            MessagePresentation.cleanDisplayName("A007「脚踏轮」（wxid_abc123）"),
+            "A007「脚踏轮」"
+        )
+        XCTAssertEqual(
+            MessagePresentation.cleanDisplayName("文 (wxid_friend)"),
+            "文"
+        )
+        XCTAssertEqual(
+            MessagePresentation.cleanDisplayName("正常名称（四群）"),
+            "正常名称（四群）"
+        )
+        XCTAssertEqual(
+            MessagePresentation.cleanDisplayName("wxid_only"),
+            "wxid_only"
+        )
+    }
+
     func testMessageHighlightFindsAllCaseInsensitiveRanges() {
         let text = "🧪 ddr5，匹配 DDR5 和 dDr5"
         let ranges = MessagePresentation.matchRanges(in: text, query: " DDR5 ")

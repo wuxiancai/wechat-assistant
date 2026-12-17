@@ -722,6 +722,39 @@ enum MessagePresentation {
         }
     }
 
+    static func cleanDisplayName(_ displayName: String) -> String {
+        let trimmed = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let opening: Character
+        let closing: Character
+        if trimmed.hasSuffix("）") {
+            opening = "（"
+            closing = "）"
+        } else if trimmed.hasSuffix(")") {
+            opening = "("
+            closing = ")"
+        } else {
+            return trimmed
+        }
+        guard trimmed.last == closing,
+              let openIndex = trimmed.lastIndex(of: opening) else {
+            return trimmed
+        }
+        let idStart = trimmed.index(after: openIndex)
+        let idEnd = trimmed.index(before: trimmed.endIndex)
+        let id = String(trimmed[idStart..<idEnd])
+        let looksLikeID = id.hasPrefix("wxid_")
+            || id.hasSuffix("@chatroom")
+            || (
+                id.count >= 6
+                    && id.allSatisfy {
+                        $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-")
+                    }
+                    && id.contains(where: \.isNumber)
+            )
+        guard looksLikeID else { return trimmed }
+        return String(trimmed[..<openIndex]).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     static func matchRanges(in text: String, query: String) -> [Range<String.Index>] {
         let conditions = SearchQuery.conditions(from: query)
         guard !conditions.isEmpty else { return [] }
