@@ -55,7 +55,7 @@ app/WeChatAssistantGUI/build/DerivedData/Build/Products/Debug/wechat_assistant.a
 ./Scripts/package_app.sh
 ```
 
-打包脚本会自动查找本机 Apple Development 证书并签名，然后执行 `codesign --verify --deep --strict`。个人 Apple ID 证书不具备 Developer ID 公证，用户首次打开时需要按 [使用说明](../使用说明.md) 完成 macOS 授权。
+打包脚本会在临时目录验证并签名，然后整包替换 `app/wechat_assistant.app`，不合并旧包文件。脚本会自动查找本机 Apple Development 证书；找不到时使用本机临时签名。个人 Apple ID 证书不具备 Developer ID 公证，用户首次打开时需要按 [使用说明](../使用说明.md) 完成 macOS 授权。
 
 最终 App 路径：
 
@@ -81,7 +81,9 @@ Resources 后按 `backend/version.json` 校验 SHA-256。只有开发调试需�
 - 消息列表、详情检查器、关闭按钮、复制正文
 - 点击群名、私聊对象或发送者名称可复制去掉 ID 后缀的名称
 - 消息正文支持鼠标选中后自动复制到剪贴板
-- 多开微信进程发现、活跃账号映射和多账号侧栏
+- 多开微信进程发现、活跃账号映射和顶部账号下拉；默认在当前窗口切换账号
+- 勾选「在新窗口打开」后，新账号在独立窗口显示，原窗口保持不变；再次选择已打开的账号会前置对应窗口
+- 左侧买方、右侧卖方使用相同的筛选和搜索配置，各自独立保存自动匹配规则并独立显示消息
 - 每个账号独立的消息流、SSE 连接、去重游标和未读数
 - 复用兼容的 `127.0.0.1:9100` 服务，额外账号使用 `9101...9199`
 - 后端版本校验、安装、服务复用和健康检查

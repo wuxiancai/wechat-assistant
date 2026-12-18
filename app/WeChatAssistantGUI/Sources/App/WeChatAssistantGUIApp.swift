@@ -14,11 +14,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 struct WeChatAssistantGUIApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var model = AppViewModel()
+    @StateObject private var windows = AccountWindowCoordinator()
 
     var body: some Scene {
         Window("微信助手", id: "main") {
-            RootView(model: model)
-                .frame(minWidth: 900, minHeight: 620)
+            RootView(model: model, windows: windows)
         }
         .defaultSize(width: 1_120, height: 760)
         .commands {

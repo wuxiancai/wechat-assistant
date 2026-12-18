@@ -36,39 +36,10 @@ final class AccountRuntime: ObservableObject, Identifiable {
     let baseURL: URL
 
     @Published private(set) var messages: [TimelineMessage] = []
-    @Published private(set) var remoteSearchResults: [TimelineMessage] = []
     @Published private(set) var connectionState: ConnectionState = .checking
     @Published private(set) var lastSyncDate: Date?
     @Published private(set) var isRefreshing = false
     @Published private(set) var unreadCount = 0
-    @Published var filter = MessageFilter() {
-        didSet {
-            guard filter != oldValue else { return }
-            if filter.keywordFilter != oldValue.keywordFilter {
-                MessageKeywordFilterStore.save(filter.keywordFilter)
-                unreadCount = 0
-            }
-            invalidateRemoteSearch()
-        }
-    }
-    @Published var searchCriteria = SearchCriteria() {
-        didSet {
-            guard searchCriteria != oldValue else { return }
-            invalidateRemoteSearch()
-        }
-    }
-    @Published var selectedMessage: TimelineMessage?
-    @Published var showInspector = false
-    @Published var searchText = "" {
-        didSet {
-            guard searchText != oldValue else { return }
-            searchRequestID = UUID()
-            if isRemoteSearchActive {
-                clearSearchResults()
-            }
-        }
-    }
-    @Published private(set) var completedSearchQuery: String?
     @Published var errorMessage: String?
 
     private let apiClient: APIClient
@@ -76,69 +47,50 @@ final class AccountRuntime: ObservableObject, Identifiable {
     private let store: MessageStore
     private var sseTask: Task<Void, Never>?
     private var started = false
+    private var stopped = false
     private var hasLoadedInitialData = false
     private var initialTimelineComplete = false
     private var presentationID = UUID()
-    private var searchRequestID = UUID()
+    private let filterDefaults: UserDefaults
+    private var notificationFilters: [MessagePaneRole: MessageKeywordFilter] = [:]
 
     private struct PresentationScope {
         let id: UUID
         let accountID: String
     }
 
-    init(service: ManagedAccountService, store: MessageStore = MessageStore()) {
+    init(
+        service: ManagedAccountService,
+        store: MessageStore = MessageStore(),
+        apiClient: APIClient? = nil,
+        filterDefaults: UserDefaults = .standard
+    ) {
         self.id = service.id
         self.accountID = service.account.accountID
         self.isActive = service.account.isActive
         self.account = service.accountInfo
         self.baseURL = service.baseURL
-        filter = MessageFilter(keywordFilter: MessageKeywordFilterStore.load())
-        self.apiClient = APIClient(baseURL: service.baseURL)
+        self.filterDefaults = filterDefaults
+        self.apiClient = apiClient ?? APIClient(baseURL: service.baseURL)
         self.sseClient = SSEClient(baseURL: service.baseURL)
         self.store = store
+        for role in MessagePaneRole.allCases {
+            notificationFilters[role] = keywordFilter(for: role)
+        }
+    }
+
+    func keywordFilter(for role: MessagePaneRole) -> MessageKeywordFilter {
+        MessageKeywordFilterStore.load(accountID: accountID, role: role, defaults: filterDefaults)
+    }
+
+    func saveKeywordFilter(_ filter: MessageKeywordFilter, for role: MessagePaneRole) {
+        MessageKeywordFilterStore.save(filter, accountID: accountID, role: role, defaults: filterDefaults)
+        notificationFilters[role] = filter
+        unreadCount = 0
     }
 
     deinit {
         sseTask?.cancel()
-    }
-
-    var isRemoteSearchActive: Bool {
-        completedSearchQuery != nil
-    }
-
-    var displayedSearchQuery: String {
-        completedSearchQuery ?? filter.localQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    var activeSearchConditionCount: Int {
-        var count = searchCriteria.activeConditionCount
-        if filter.scope != .all { count += 1 }
-        if filter.type != .all { count += 1 }
-        if filter.talker != nil { count += 1 }
-        return count
-    }
-
-    var activeMessageKeywordCount: Int {
-        filter.keywordFilter.activeCount
-    }
-
-    var matchedMessageCount: Int {
-        guard filter.keywordFilter.isActive else { return 0 }
-        let matching = messages.filter { filter.keywordFilter.matches(message: $0) }
-        return MessagePresentation.deduplicatedBySenderAndContent(
-            MessagePresentation.newestFirst(matching)
-        ).count
-    }
-
-    var displayedMessages: [TimelineMessage] {
-        var displayFilter = filter
-        if isRemoteSearchActive {
-            // Search results are already matched; the display preview may omit the matching text.
-            displayFilter.localQuery = ""
-        }
-        let source = isRemoteSearchActive ? remoteSearchResults : messages
-        let ordered = MessagePresentation.newestFirst(displayFilter.apply(to: source))
-        return MessagePresentation.deduplicatedBySenderAndContent(ordered)
     }
 
     var talkers: [(id: String, name: String)] {
@@ -170,8 +122,8 @@ final class AccountRuntime: ObservableObject, Identifiable {
     }
 
     func refresh() async {
-        guard let scope = activeScope else { return }
-        guard !isRefreshing else { return }
+        let scope = activeScope
+        guard accepts(scope), !isRefreshing else { return }
         isRefreshing = true
         defer {
             if presentationID == scope.id { isRefreshing = false }
@@ -179,91 +131,28 @@ final class AccountRuntime: ObservableObject, Identifiable {
         await catchUp(showErrors: true, in: scope)
     }
 
-    func submitSearch() async {
-        guard let scope = activeScope else { return }
-        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else {
-            clearSearch()
-            return
-        }
-        guard !searchCriteria.hasInvalidCustomDuration else {
-            errorMessage = "无法识别自定义时间范围，请输入如“2小时”或“2天”。"
-            return
-        }
-        let requestID = UUID()
-        searchRequestID = requestID
-        do {
-            let now = Int64(Date().timeIntervalSince1970)
-            let sender = searchCriteria.trimmedSender
-            let response = try await apiClient.search(
-                query: query,
-                since: searchCriteria.since(now: now),
-                until: now,
-                limit: 500,
-                chatType: filter.scope.searchValue,
-                inChat: filter.talker,
-                fromSender: sender.isEmpty ? nil : sender,
-                fromMe: searchCriteria.direction.fromMe,
-                order: searchCriteria.order.apiValue
-            )
-            guard accepts(scope), searchRequestID == requestID else { return }
-            remoteSearchResults = response.items
-                .map(\.timelineMessage)
-                .filter { SearchQuery.matches($0.snippet, query: query) }
-            completedSearchQuery = query
-            selectedMessage = nil
-            showInspector = false
-            errorMessage = nil
-        } catch is CancellationError {
-            return
-        } catch {
-            guard accepts(scope), searchRequestID == requestID else { return }
-            errorMessage = safeErrorDescription(error)
-        }
-    }
-
-    func clearSearch() {
-        searchRequestID = UUID()
-        searchText = ""
-        filter.localQuery = ""
-        clearSearchResults()
-    }
-
-    private func clearSearchResults() {
-        remoteSearchResults = []
-        completedSearchQuery = nil
-        selectedMessage = nil
-        showInspector = false
-    }
-
-    private func invalidateRemoteSearch() {
-        searchRequestID = UUID()
-        if isRemoteSearchActive {
-            clearSearchResults()
-        }
-    }
-
-    func resetFilters() {
-        filter = MessageFilter()
-        searchCriteria = SearchCriteria()
-        clearSearch()
-    }
-
-    func resetSearchCriteria() {
-        filter.scope = .all
-        filter.type = .all
-        filter.talker = nil
-        searchCriteria = SearchCriteria()
-    }
-
-    func select(_ message: TimelineMessage) {
-        guard
-            let scope = activeScope,
-            accepts(scope),
-            let visibleMessage = displayedMessages.first(where: { $0.id == message.id })
-        else { return }
-        selectedMessage = visibleMessage
-        showInspector = true
+    func search(
+        query: String, filter: MessageFilter, criteria: SearchCriteria
+    ) async throws -> [TimelineMessage] {
+        let scope = activeScope
+        guard accepts(scope) else { throw CancellationError() }
+        let now = Int64(Date().timeIntervalSince1970)
+        let sender = criteria.trimmedSender
+        let response = try await apiClient.search(
+            query: query,
+            since: criteria.since(now: now),
+            until: now,
+            limit: 500,
+            chatType: filter.scope.searchValue,
+            inChat: filter.talker,
+            fromSender: sender.isEmpty ? nil : sender,
+            fromMe: criteria.direction.fromMe,
+            order: criteria.order.apiValue
+        )
+        guard accepts(scope) else { throw CancellationError() }
+        return response.items
+            .map(\.timelineMessage)
+            .filter { SearchQuery.matches($0.snippet, query: query) }
     }
 
     func markRead() {
@@ -271,17 +160,18 @@ final class AccountRuntime: ObservableObject, Identifiable {
     }
 
     func stop() {
+        stopped = true
         presentationID = UUID()
         sseTask?.cancel()
         sseTask = nil
     }
 
-    private var activeScope: PresentationScope? {
+    private var activeScope: PresentationScope {
         PresentationScope(id: presentationID, accountID: accountID)
     }
 
     private func accepts(_ scope: PresentationScope) -> Bool {
-        !Task.isCancelled && presentationID == scope.id && accountID == scope.accountID
+        !stopped && !Task.isCancelled && presentationID == scope.id && accountID == scope.accountID
     }
 
     private func safeErrorDescription(_ error: Error) -> String {
@@ -460,8 +350,10 @@ final class AccountRuntime: ObservableObject, Identifiable {
     }
 
     private func matchedIncomingCount(in messages: [TimelineMessage]) -> Int {
-        messages.filter {
-            $0.direction == .incoming && filter.keywordFilter.matches(message: $0)
+        let activeFilters = notificationFilters.values.filter(\.isActive)
+        return messages.filter { message in
+            message.direction == .incoming
+                && (activeFilters.isEmpty || activeFilters.contains { $0.matches(message: message) })
         }.count
     }
 }

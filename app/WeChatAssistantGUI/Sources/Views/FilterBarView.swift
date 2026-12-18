@@ -2,20 +2,35 @@ import AppKit
 import SwiftUI
 
 struct FilterBarView: View {
-    @ObservedObject var model: AccountRuntime
+    @ObservedObject var model: MessagePaneModel
     @State private var showingMessageFilter = false
     @State private var showingSearchCriteria = false
 
     var body: some View {
         VStack(spacing: 8) {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Text(model.role.title)
+                    .font(.title3.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                automaticMatch
+                Button {
+                    model.resetFilters()
+                } label: {
+                    Label("清空筛选", systemImage: "arrow.counterclockwise")
+                }
+                .help("清空本栏全部筛选和搜索条件")
+            }
+
+            HStack(spacing: 8) {
                 Picker("会话范围", selection: $model.filter.scope) {
                     ForEach(ChatScope.allCases) { scope in
                         Text(scope.title).tag(scope)
                     }
                 }
+                .labelsHidden()
                 .pickerStyle(.segmented)
-                .frame(width: 210)
+                .frame(width: 155)
                 .help("筛选全部、私聊或群聊")
 
                 Menu {
@@ -26,61 +41,23 @@ struct FilterBarView: View {
                     }
                 } label: {
                     Label(model.filter.type.title, systemImage: "line.3.horizontal.decrease.circle")
+                        .lineLimit(1)
                 }
-                .menuStyle(.borderlessButton)
-                .frame(width: 125)
+                .frame(width: 113)
 
                 Menu {
-                    Button("全部会话") {
-                        model.filter.talker = nil
-                    }
+                    Button("全部会话") { model.filter.talker = nil }
                     Divider()
                     ForEach(model.talkers, id: \.id) { talker in
-                        Button(talker.name) {
-                            model.filter.talker = talker.id
-                        }
+                        Button(talker.name) { model.filter.talker = talker.id }
                     }
                 } label: {
                     Label(selectedTalkerTitle, systemImage: "bubble.left.and.bubble.right")
+                        .lineLimit(1)
                 }
-                .menuStyle(.borderlessButton)
-                .frame(width: 135)
+                .frame(width: 130)
 
-                Button {
-                    showingMessageFilter.toggle()
-                } label: {
-                    Label(
-                        model.activeMessageKeywordCount == 0
-                            ? "自动匹配"
-                            : "自动匹配 \(model.activeMessageKeywordCount)",
-                        systemImage: "text.magnifyingglass"
-                    )
-                }
-                .buttonStyle(.bordered)
-                .help("按自定义要求自动显示匹配的群消息")
-                .popover(isPresented: $showingMessageFilter, arrowEdge: .top) {
-                    MessageFilterView(
-                        filter: $model.filter.keywordFilter
-                    ) {
-                        model.filter.keywordFilter = MessageKeywordFilter()
-                    }
-                }
-
-                if model.activeMessageKeywordCount > 0 {
-                    Text("\(model.matchedMessageCount) 条匹配")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .help("当前已加载消息中符合自动匹配条件的数量")
-                }
-
-                Spacer()
-
-                Button {
-                    model.resetFilters()
-                } label: {
-                    Label("清空筛选", systemImage: "arrow.counterclockwise")
-                }
-                .help("清空全部筛选和搜索条件")
+                Spacer(minLength: 0)
             }
 
             HStack(spacing: 8) {
@@ -95,7 +72,7 @@ struct FilterBarView: View {
                     )
                 }
                 .buttonStyle(.bordered)
-                .help("设置搜索范围的多个条件")
+                .help("设置本栏搜索范围和条件")
                 .popover(isPresented: $showingSearchCriteria, arrowEdge: .top) {
                     SearchCriteriaView(
                         criteria: $model.searchCriteria,
@@ -107,87 +84,67 @@ struct FilterBarView: View {
                     )
                 }
 
-                SearchQueryField(
-                    text: Binding(
-                        get: { model.searchText },
-                        set: {
-                            model.searchText = $0
-                            model.filter.localQuery = $0
-                        }
-                    ),
-                    onSubmit: {
-                        Task { await model.submitSearch() }
-                    }
+                TextField(
+                    "输入关键词",
+                    text: Binding(get: { model.searchText }, set: { model.updateSearchText($0) })
                 )
+                .textFieldStyle(.roundedBorder)
+                .onSubmit(submitSearch)
+                .help("多个条件用逗号分隔")
+                .accessibilityLabel("\(model.role.title)搜索关键词")
+                .accessibilityIdentifier("search-\(model.role.rawValue)")
 
-                Button {
-                    Task { await model.submitSearch() }
-                } label: {
+                Button(action: submitSearch) {
                     Label("搜索消息", systemImage: "magnifyingglass")
                 }
+                .buttonStyle(.borderedProminent)
                 .help("搜索消息；逗号分隔的多个条件需要同时满足")
                 .disabled(model.searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
 
-                if !model.searchText.isEmpty || model.isRemoteSearchActive {
-                    Button {
-                        model.clearSearch()
-                    } label: {
-                        Label("清除搜索", systemImage: "xmark.circle")
-                    }
-                    .help("恢复当前消息流")
+                Button {
+                    model.clearSearch()
+                } label: {
+                    Label("清除搜索", systemImage: "xmark.circle")
+                        .labelStyle(.iconOnly)
                 }
+                .help("恢复本栏当前消息流")
+                .disabled(model.searchText.isEmpty && !model.isRemoteSearchActive)
             }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
     }
 
-    private var selectedTalkerTitle: String {
-        guard let id = model.filter.talker else {
-            return "全部会话"
+    private var automaticMatch: some View {
+        Button {
+            showingMessageFilter.toggle()
+        } label: {
+            Label(
+                model.activeMessageKeywordCount == 0
+                    ? "自动匹配"
+                    : "自动匹配 \(model.activeMessageKeywordCount)",
+                systemImage: "text.magnifyingglass"
+            )
         }
-        return model.talkers.first(where: { $0.id == id })?.name ?? "当前会话"
+        .buttonStyle(.bordered)
+        .help(
+            model.activeMessageKeywordCount > 0
+                ? "本栏已加载消息中有 \(model.matchedMessageCount) 条符合条件"
+                : "按自定义要求自动显示匹配的群消息"
+        )
+        .popover(isPresented: $showingMessageFilter, arrowEdge: .top) {
+            MessageFilterView(filter: $model.filter.keywordFilter) {
+                model.filter.keywordFilter = MessageKeywordFilter()
+            }
+        }
     }
-}
 
-private struct SearchQueryField: View {
-    @Binding var text: String
-    let onSubmit: () -> Void
-    @FocusState private var isFocused: Bool
+    private func submitSearch() {
+        Task { await model.submitSearch() }
+    }
 
-    var body: some View {
-        HStack(spacing: 8) {
-            TextField("", text: $text)
-                .textFieldStyle(.plain)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .focused($isFocused)
-                .onSubmit(onSubmit)
-                .accessibilityLabel("搜索消息正文；输入关键词，多个条件用逗号分隔")
-
-            Text("输入关键词，多个条件用逗号分隔")
-                .font(.caption)
-                .foregroundStyle(.tertiary)
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
-        .padding(.horizontal, 8)
-        .frame(minHeight: 24)
-        .background(
-            RoundedRectangle(cornerRadius: 5)
-                .fill(Color(nsColor: .textBackgroundColor))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 5)
-                .stroke(
-                    isFocused ? Color.accentColor : Color(nsColor: .separatorColor),
-                    lineWidth: isFocused ? 2 : 1
-                )
-        )
-        .contentShape(Rectangle())
-        .onTapGesture {
-            isFocused = true
-        }
+    private var selectedTalkerTitle: String {
+        guard let id = model.filter.talker else { return "全部会话" }
+        return model.talkers.first(where: { $0.id == id })?.name ?? "当前会话"
     }
 }

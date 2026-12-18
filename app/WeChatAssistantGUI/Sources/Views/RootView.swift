@@ -1,29 +1,97 @@
+import AppKit
 import SwiftUI
 
 struct RootView: View {
     @ObservedObject var model: AppViewModel
+    let windows: AccountWindowCoordinator
+    private let isMainWindow: Bool
+    private let showMain: (() -> Void)?
+    @Environment(\.openWindow) private var openWindow
+    @State private var anchor = AccountWindowAnchor()
+    @State private var accountID: String?
+    @State private var openInNewWindow: Bool
+
+    init(
+        model: AppViewModel, windows: AccountWindowCoordinator, accountID: String? = nil,
+        showMain: (() -> Void)? = nil
+    ) {
+        self.model = model
+        self.windows = windows
+        self.isMainWindow = accountID == nil
+        self.showMain = showMain
+        _accountID = State(initialValue: accountID)
+        _openInNewWindow = State(initialValue: accountID != nil)
+    }
+
+    private var selectedAccountID: String? {
+        isMainWindow ? model.selectedAccountID : accountID
+    }
+
+    private var selectedSlot: AccountSlot? {
+        model.slots.first { $0.id == selectedAccountID }
+    }
 
     var body: some View {
-        MainWindowView(model: model)
-            .task {
-                await model.start()
-            }
-            .sheet(isPresented: $model.showSetup) {
-                SetupWizardView(model: model, setup: model.setup)
-            }
-            .alert(
-                "操作失败",
-                isPresented: Binding(
-                    get: { model.errorMessage != nil },
-                    set: { if !$0 { model.errorMessage = nil } }
-                )
-            ) {
-                Button("好") {
-                    model.errorMessage = nil
-                }
-            } message: {
-                Text(model.errorMessage ?? "")
-            }
+        MainWindowView(
+            model: model,
+            selectedSlot: selectedSlot,
+            pinnedAccountMissing: !isMainWindow && selectedSlot == nil,
+            openInNewWindow: $openInNewWindow,
+            selectAccount: selectAccount,
+            openSetup: openSetup
+        )
+        .frame(minWidth: 950, minHeight: 620)
+        .background {
+            AccountWindowRegistration(
+                coordinator: windows,
+                anchor: anchor,
+                accountID: selectedAccountID,
+                title: selectedSlot.map { "微信助手 · \($0.title)" } ?? "微信助手"
+            )
+        }
+        .task {
+            if isMainWindow { await model.start() }
+        }
+        .sheet(isPresented: Binding(
+            get: { isMainWindow && model.showSetup },
+            set: { if isMainWindow { model.showSetup = $0 } }
+        )) {
+            SetupWizardView(model: model, setup: model.setup)
+        }
+        .alert(
+            "操作失败",
+            isPresented: Binding(
+                get: { isMainWindow && model.errorMessage != nil },
+                set: { if isMainWindow && !$0 { model.errorMessage = nil } }
+            )
+        ) {
+            Button("好") { model.errorMessage = nil }
+        } message: {
+            Text(model.errorMessage ?? "")
+        }
+    }
+
+    private func selectAccount(_ id: String) {
+        guard model.slots.contains(where: { $0.id == id }) else { return }
+        let showMain = showMain ?? { openWindow(id: "main") }
+        windows.selectAccount(
+            id, currentID: selectedAccountID, inNewWindow: openInNewWindow, from: anchor.window
+        ) { target in
+            if isMainWindow { model.selectAccount(target) }
+            else { accountID = target }
+        } content: {
+            NSHostingView(rootView: RootView(
+                model: model, windows: windows, accountID: id, showMain: showMain
+            ))
+        }
+    }
+
+    private func openSetup() {
+        if !isMainWindow {
+            showMain?()
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        model.openSetup()
     }
 }
 

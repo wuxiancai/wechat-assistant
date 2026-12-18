@@ -23,7 +23,6 @@ final class AppViewModel: ObservableObject {
     private let backend: BackendManager
     private var started = false
     private var runtimeSubscriptions: [AnyCancellable] = []
-    private var synchronizedKeywordFilter = MessageKeywordFilterStore.load()
 
     init() {
         let backend = BackendManager()
@@ -87,6 +86,11 @@ final class AppViewModel: ObservableObject {
     }
 
     func start() async {
+        #if DEBUG
+        // A hosted unit-test process must not inspect the owner's real account or backend.
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil,
+              NSClassFromString("XCTestCase") == nil else { return }
+        #endif
         guard !started else { return }
         started = true
         await recheckSetup()
@@ -97,9 +101,9 @@ final class AppViewModel: ObservableObject {
         isCheckingSetup = true
         defer { isCheckingSetup = false }
 
+        let previousAccountID = selectedAccountID
         stopRuntimes()
         slots = []
-        selectedAccountID = nil
         errorMessage = nil
         showSetup = false
 
@@ -125,9 +129,8 @@ final class AppViewModel: ObservableObject {
         }
 
         slots = newSlots
-        selectedAccountID = newSlots.first(where: {
-            $0.runtime != nil && $0.account.isActive
-        })?.id
+        selectedAccountID = newSlots.first(where: { $0.id == previousAccountID })?.id
+            ?? newSlots.first(where: { $0.runtime != nil && $0.account.isActive })?.id
             ?? newSlots.first(where: { $0.runtime != nil })?.id
             ?? newSlots.first?.id
 
@@ -195,21 +198,8 @@ final class AppViewModel: ObservableObject {
 
     private func observe(_ runtime: AccountRuntime) {
         runtime.objectWillChange
-            .sink { [weak self, weak runtime] _ in
-                Task { @MainActor [weak self, weak runtime] in
-                    guard let self, let runtime else { return }
-                    let keywordFilter = runtime.filter.keywordFilter
-                    if keywordFilter != self.synchronizedKeywordFilter {
-                        self.synchronizedKeywordFilter = keywordFilter
-                        for slot in self.slots {
-                            guard let other = slot.runtime, other !== runtime else { continue }
-                            if other.filter.keywordFilter != keywordFilter {
-                                other.filter.keywordFilter = keywordFilter
-                            }
-                        }
-                    }
-                    self.objectWillChange.send()
-                }
+            .sink { [weak self] _ in
+                self?.objectWillChange.send()
             }
             .store(in: &runtimeSubscriptions)
     }

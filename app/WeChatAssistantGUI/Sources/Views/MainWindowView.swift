@@ -2,6 +2,11 @@ import SwiftUI
 
 struct MainWindowView: View {
     @ObservedObject var model: AppViewModel
+    let selectedSlot: AccountSlot?
+    let pinnedAccountMissing: Bool
+    @Binding var openInNewWindow: Bool
+    let selectAccount: (String) -> Void
+    let openSetup: () -> Void
 
     var body: some View {
         VStack(spacing: 0) {
@@ -11,203 +16,113 @@ struct MainWindowView: View {
                 Spacer()
                 ProgressView("正在检查微信账号…")
                 Spacer()
-            } else if model.slots.isEmpty {
-                NotReadyView(setup: model.setup) {
-                    model.openSetup()
+            } else if let runtime = selectedSlot?.runtime {
+                AccountWorkspaceView(runtime: runtime)
+                    .id(ObjectIdentifier(runtime))
+            } else if let selectedSlot {
+                UnavailableAccountView(slot: selectedSlot) {
+                    Task { await model.recheckSetup() }
                 }
+            } else if pinnedAccountMissing {
+                ContentUnavailableView(
+                    "没有找到此窗口的账号",
+                    systemImage: "person.crop.circle.badge.questionmark",
+                    description: Text("可在上方选择其他账号，或重新检查运行条件。")
+                )
             } else {
-                HSplitView {
-                    AccountSidebarView(model: model)
-                        .frame(minWidth: 205, idealWidth: 230, maxWidth: 280)
-
-                    if let runtime = model.selectedRuntime {
-                        AccountWorkspaceView(runtime: runtime)
-                            .frame(minWidth: 620)
-                    } else if let slot = model.selectedSlot {
-                        UnavailableAccountView(slot: slot) {
-                            Task { await model.recheckSetup() }
-                        }
-                        .frame(minWidth: 620)
-                    }
-                }
+                NotReadyView(setup: model.setup, openSetup: openSetup)
             }
         }
         .background(.background)
-        .toolbar {
-            ToolbarItemGroup {
-                Button {
-                    Task { await model.refresh() }
-                } label: {
-                    Label("刷新", systemImage: "arrow.clockwise")
-                }
-                .help("刷新当前账号消息")
-                .disabled(model.selectedRuntime == nil || model.selectedRuntime?.isRefreshing == true)
-
-                Button {
-                    model.selectedRuntime?.showInspector.toggle()
-                } label: {
-                    Label("详情", systemImage: "sidebar.right")
-                }
-                .help("显示或隐藏消息详情")
-                .disabled(
-                    model.selectedRuntime == nil
-                        || model.selectedRuntime?.selectedMessage == nil
-                )
-
-                Button {
-                    model.openSetup()
-                } label: {
-                    Label("运行条件", systemImage: "checkmark.shield")
-                }
-                .help("运行条件与设置")
-            }
-        }
     }
 
     private var header: some View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("微信助手")
-                    .font(.headline)
-                Text(accountSubtitle)
+                Text("微信助手").font(.headline)
+                Text(accountSummary)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
-                    .help(accountSubtitle)
+                    .help(accountSummary)
             }
-            Spacer()
+
+            accountMenu
+            Toggle("在新窗口打开", isOn: $openInNewWindow)
+                .toggleStyle(.checkbox)
+                .fixedSize()
+                .help("勾选后选择其他账号，在独立窗口打开；当前窗口不切换。")
+
+            Spacer(minLength: 8)
+
             VStack(alignment: .trailing, spacing: 3) {
-                ConnectionStatusView(state: model.connectionState)
-                Text("最近成功同步：\(model.lastSyncText)")
+                ConnectionStatusView(state: connectionState)
+                Text("最近成功同步：\(selectedSlot?.runtime?.lastSyncText ?? "尚未同步")")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .help("显示当前账号最近一次成功完成同步请求或收到新消息的时间，不是时钟。")
             }
+            .fixedSize()
+
+            Button {
+                if let runtime = selectedSlot?.runtime {
+                    Task { await runtime.refresh() }
+                }
+            } label: {
+                Label("刷新当前账号", systemImage: "arrow.clockwise")
+                    .labelStyle(.iconOnly)
+            }
+            .help("刷新当前账号消息")
+            .disabled(selectedSlot?.runtime == nil || selectedSlot?.runtime?.isRefreshing == true)
+
+            Button(action: openSetup) {
+                Label("运行条件", systemImage: "checkmark.shield")
+                    .labelStyle(.iconOnly)
+            }
+            .help("运行条件与设置")
         }
         .padding(.horizontal, 16)
         .frame(height: 58)
     }
 
-    private var accountSubtitle: String {
-        let account = model.selectedSlot?.title ?? "未识别账号"
-        guard !model.slots.isEmpty else { return account }
-        let processText = model.wechatProcessCount > 0
-            ? "\(model.wechatProcessCount) 个微信进程 · "
-            : ""
-        return "\(account) · \(processText)\(model.activeDiscoveredAccountCount) 个活跃 / \(model.slots.count) 个账号，\(model.readableAccountCount) 个可读"
-    }
-}
-
-struct AccountSidebarView: View {
-    @ObservedObject var model: AppViewModel
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                Text("账号")
-                    .font(.headline)
-                Spacer()
-                Text("\(model.readableAccountCount)/\(model.slots.count)")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 38)
-
-            Divider()
-
-            List(selection: $model.selectedAccountID) {
-                ForEach(model.slots) { slot in
-                    AccountSidebarRow(slot: slot)
-                        .tag(slot.id)
-                        .listRowInsets(
-                            EdgeInsets(top: 7, leading: 8, bottom: 7, trailing: 8)
-                        )
+    private var accountMenu: some View {
+        Menu {
+            ForEach(model.slots) { slot in
+                Button {
+                    selectAccount(slot.id)
+                } label: {
+                    Label(accountMenuTitle(slot), systemImage: slot.id == selectedSlot?.id
+                        ? "checkmark" : (slot.runtime == nil ? "key.slash" : "person.crop.circle"))
                 }
             }
-            .listStyle(.sidebar)
+        } label: {
+            Label(selectedSlot?.title ?? "选择账号", systemImage: "person.crop.circle")
+                .lineLimit(1)
         }
-        .background(.regularMaterial)
-    }
-}
-
-private struct AccountSidebarRow: View {
-    let slot: AccountSlot
-
-    var body: some View {
-        if let runtime = slot.runtime {
-            AccountRuntimeSidebarRow(slot: slot, runtime: runtime)
-        } else {
-            HStack(spacing: 9) {
-                Image(systemName: "key.slash")
-                    .foregroundStyle(.orange)
-                    .frame(width: 18)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(slot.title)
-                        .font(.callout.weight(.medium))
-                        .lineLimit(1)
-                    Text(slot.error ?? "不可读取")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer()
-            }
-            .contentShape(Rectangle())
-            .accessibilityLabel("\(slot.title)，\(slot.account.isActive ? "活跃" : "未活跃")，不可读取")
-        }
-    }
-}
-
-private struct AccountRuntimeSidebarRow: View {
-    let slot: AccountSlot
-    @ObservedObject var runtime: AccountRuntime
-
-    var body: some View {
-        HStack(spacing: 9) {
-            Circle()
-                .fill(statusColor)
-                .frame(width: 8, height: 8)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(slot.title)
-                    .font(.callout.weight(.medium))
-                    .lineLimit(1)
-                Text(statusSubtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-
-            Spacer(minLength: 4)
-
-            if runtime.unreadCount > 0 {
-                Text("\(runtime.unreadCount)")
-                    .font(.caption2.monospacedDigit())
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(.quaternary, in: Capsule())
-            }
-        }
-        .contentShape(Rectangle())
-        .accessibilityLabel(
-            "\(slot.title)，\(slot.account.isActive ? "活跃" : "未活跃")，\(runtime.connectionState.title)，\(runtime.unreadCount) 条未读"
-        )
+        .accessibilityLabel("微信账号：\(selectedSlot?.title ?? "选择账号")")
+        .help("选择要查看的微信账号")
+        .frame(width: 190)
+        .disabled(model.isCheckingSetup || model.slots.isEmpty)
     }
 
-    private var statusSubtitle: String {
-        "\(runtime.connectionState.title) · \(slot.account.isActive ? "活跃" : "未活跃")"
+    private func accountMenuTitle(_ slot: AccountSlot) -> String {
+        if slot.runtime == nil { return "\(slot.title)（不可读）" }
+        if let runtime = slot.runtime, runtime.unreadCount > 0 {
+            return "\(slot.title)（\(runtime.unreadCount) 条未读）"
+        }
+        return slot.title
     }
 
-    private var statusColor: Color {
-        switch runtime.connectionState {
-        case .connected:
-            .green
-        case .connecting, .checking, .reconnecting:
-            .orange
-        case .notReady, .unavailable:
-            .red
-        }
+    private var accountSummary: String {
+        guard !model.slots.isEmpty else { return "未识别账号" }
+        let processText = model.wechatProcessCount > 0 ? "\(model.wechatProcessCount) 个微信进程 · " : ""
+        return "\(processText)\(model.activeDiscoveredAccountCount) 个活跃 / \(model.slots.count) 个账号，\(model.readableAccountCount) 个可读"
+    }
+
+    private var connectionState: ConnectionState {
+        if model.isCheckingSetup { return .checking }
+        if let runtime = selectedSlot?.runtime { return runtime.connectionState }
+        if let error = selectedSlot?.error { return .unavailable(error) }
+        return .notReady
     }
 }
 
@@ -215,32 +130,51 @@ private struct AccountWorkspaceView: View {
     @ObservedObject var runtime: AccountRuntime
 
     var body: some View {
-        VStack(spacing: 0) {
-            FilterBarView(model: runtime)
+        HStack(spacing: 0) {
+            AccountMessagePane(runtime: runtime, role: .buyer)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             Divider()
-            HSplitView {
-                MessageStreamView(model: runtime)
-                    .frame(minWidth: 440)
-                if runtime.showInspector, let message = runtime.selectedMessage {
-                    MessageInspectorView(message: message) {
-                        runtime.showInspector = false
-                    }
-                        .frame(minWidth: 260, idealWidth: 300, maxWidth: 400)
-                }
-            }
+            AccountMessagePane(runtime: runtime, role: .seller)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .alert(
-            "操作失败",
-            isPresented: Binding(
-                get: { runtime.errorMessage != nil },
-                set: { if !$0 { runtime.errorMessage = nil } }
-            )
-        ) {
-            Button("好") {
-                runtime.errorMessage = nil
-            }
+        .alert("同步失败", isPresented: Binding(
+            get: { runtime.errorMessage != nil },
+            set: { if !$0 { runtime.errorMessage = nil } }
+        )) {
+            Button("好") { runtime.errorMessage = nil }
         } message: {
             Text(runtime.errorMessage ?? "")
+        }
+    }
+}
+
+private struct AccountMessagePane: View {
+    @StateObject private var model: MessagePaneModel
+
+    init(runtime: AccountRuntime, role: MessagePaneRole) {
+        _model = StateObject(wrappedValue: MessagePaneModel(runtime: runtime, role: role))
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            FilterBarView(model: model)
+            Divider()
+            MessageStreamView(model: model)
+        }
+        .accessibilityIdentifier("message-pane-\(model.role.rawValue)")
+        .sheet(isPresented: $model.showInspector) {
+            if let message = model.selectedMessage {
+                MessageInspectorView(message: message) { model.showInspector = false }
+                    .frame(minWidth: 420, minHeight: 350)
+            }
+        }
+        .alert("操作失败", isPresented: Binding(
+            get: { model.errorMessage != nil },
+            set: { if !$0 { model.errorMessage = nil } }
+        )) {
+            Button("好") { model.errorMessage = nil }
+        } message: {
+            Text(model.errorMessage ?? "")
         }
     }
 }
